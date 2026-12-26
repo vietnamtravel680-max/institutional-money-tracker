@@ -24,6 +24,7 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+","",s)
 
 def main():
+    os.chdir(os.environ.get("UPSTREAM_DIR","/tmp/india-mf"))
     mods=registry()
     for slug, tokens in TARGETS.items():
         mod=mods[slug]
