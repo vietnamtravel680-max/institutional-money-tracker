@@ -1,0 +1,30 @@
+name: Backfill AMFI scheme-wise AUM history
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/backfill_aum_history.py"
+      - ".github/workflows/backfill-aum.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "30 4 16 * *"
+permissions:
+  contents: read
+concurrency:
+  group: amfi-aum-history-backfill
+  cancel-in-progress: true
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Install dependencies
+        run: pip install -r pipeline/requirements.txt
+      - name: Backfill quarterly scheme-wise AMFI AAUM
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/backfill_aum_history.py
