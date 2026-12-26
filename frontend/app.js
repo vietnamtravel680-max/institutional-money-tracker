@@ -411,17 +411,18 @@
       });
       if(!portfolioRows.length)emptyRow(pbody,4,"No latest monthly holdings for this fund.");
       const latestChange=changeMonth[0]?.report_month||null;
-      const changes=latestChange?await getJson("fund_holding_changes?select=isin,quantity_change,quantity_change_pct,change_type,corporate_action_review&fund_id=eq."+encodeURIComponent(fund.id)+"&report_month=eq."+encodeURIComponent(latestChange)+"&limit=300"):[];
+      const changes=latestChange?await getJson("fund_holding_changes?select=isin,quantity_change,quantity_change_pct,value_change_inr,current_value_inr,change_type,corporate_action_review&fund_id=eq."+encodeURIComponent(fund.id)+"&report_month=eq."+encodeURIComponent(latestChange)+"&limit=300"):[];
       changes.sort((a,b)=>Math.abs(Number(b.quantity_change_pct||0))-Math.abs(Number(a.quantity_change_pct||0)));
       $("#fund-changes-period").textContent=latestChange?"Compared with prior portfolio at "+dateLabel(latestChange):"No holding-change records available.";
       $("#fund-change-count").textContent=changes.length+" changes";
       const cbody=$("#fund-changes-body");cbody.replaceChildren();
       changes.slice(0,30).forEach(c=>{
         const security=state.securityByIsin.get(c.isin);
-        const tr=appendRow(cbody,[(security&&(security.security_name||security.issuer_name))||c.isin,c.change_type||"—",fmt(c.quantity_change,0),c.quantity_change_pct==null?"—":fmt(c.quantity_change_pct,1)+"%",c.corporate_action_review?"Review":"—"]);
+        const signedValue=v=>v==null?"—":(Number(v)>0?"+":"")+moneyCr(v)+" Cr";
+        const tr=appendRow(cbody,[(security&&(security.security_name||security.issuer_name))||c.isin,c.change_type||"—",fmt(c.quantity_change,0),c.quantity_change_pct==null?"—":fmt(c.quantity_change_pct,1)+"%",signedValue(c.value_change_inr),moneyCr(c.current_value_inr)+" Cr",c.corporate_action_review?"Review":"—"]);
         if(c.isin){tr.className="stock-row";tr.dataset.isin=c.isin;}
       });
-      if(!changes.length)emptyRow(cbody,5,"No monthly changes found for this fund.");
+      if(!changes.length)emptyRow(cbody,7,"No monthly changes found for this fund.");
       $("#selected-fund-date").textContent="NAV as of "+dateLabel(latestNav?.nav_date)+" · portfolio "+dateLabel(latestReport);
     }catch(err){
       console.error(err);$("#selected-fund-date").textContent="Fund detail error";
