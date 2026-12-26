@@ -25,3 +25,30 @@ create policy "public read scheme_aum_history"
 grant select, insert, update on table public.scheme_aum_history to service_role;
 grant select on table public.scheme_aum_history to anon;
 grant select, update on table public.funds to service_role;
+
+create or replace function public.refresh_latest_fund_aum()
+returns integer
+language plpgsql
+security invoker
+as $$
+declare
+  updated_count integer;
+begin
+  update public.funds f
+  set latest_aum_inr = latest.aum_inr,
+      updated_at = now()
+  from (
+    select distinct on (scheme_code)
+      scheme_code, aum_inr
+    from public.scheme_aum_history
+    order by scheme_code, report_period desc
+  ) latest
+  where f.scheme_code = latest.scheme_code
+    and f.latest_aum_inr is distinct from latest.aum_inr;
+
+  get diagnostics updated_count = row_count;
+  return updated_count;
+end;
+$$;
+
+grant execute on function public.refresh_latest_fund_aum() to service_role;
