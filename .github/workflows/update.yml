@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/update.yml"
+      - "pipeline/main.py"
+      - "pipeline/aum.py"
+      - "pipeline/refresh_metrics.py"
+      - "supabase/migrations/20261226_refresh_fund_returns_and_rankings.sql"
   schedule:
     - cron: "17 2 * * *"
 
