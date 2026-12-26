@@ -1,8 +1,8 @@
 """Import official AMFI scheme-wise quarterly Average AUM.
 
-AMFI reports AUM values in INR crore. The importer preserves the reported
-components and converts the combined figure to INR for the existing funds
-table. Historical rows are retained by scheme code and report period.
+AMFI reports scheme-wise AAUM values in INR lakhs. The importer converts
+those values to INR crore for the history table and to INR for the funds table.
+Historical rows are retained by scheme code and report period.
 """
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def parse_scheme_rows(payload, report_date: date, report_label: str):
             domestic_fof = as_decimal(
                 aum.get("FundOfFundsDomestic"), "FundOfFundsDomestic"
             )
-            total_crore = excluding_domestic_fof + domestic_fof
+            total_crore = (excluding_domestic_fof + domestic_fof) / Decimal("100")
             row = {
                 "scheme_code": code,
                 "report_period": report_date.isoformat(),
@@ -197,7 +197,7 @@ def main():
 
     print(
         f"Imported {len(rows)} AMFI scheme AUM rows for {period_label} "
-        f"(report date {report_date.isoformat()}); values retained in INR and INR crore."
+        f"(report date {report_date.isoformat()}); source values converted from INR lakhs to INR crore and INR."
     )
 
 
