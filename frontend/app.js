@@ -302,12 +302,11 @@
     }
     try {
       setStatus(false, "Connecting to live data…");
-      const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows, aumHistoryRows] = await Promise.all([
+      const [navs, topFunds, aumCoverage, rankedCoverage, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows, aumHistoryRows] = await Promise.all([
         getAll("rpc/get_latest_nav_directory?order=scheme_name.asc").catch(e => { console.error("NAV directory failed",e); return []; }),
         getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc").catch(e => { console.error("Top100 list failed",e); return []; }),
-        getAll("funds?select=scheme_code&latest_aum_inr=not.is.null").catch(e => { console.error("AUM coverage failed",e); return []; }),
+        getJson("rpc/get_latest_aum_coverage").catch(e => { console.error("AUM coverage failed",e); return []; }),
         getAll("funds?select=scheme_code&ranking_date=not.is.null").catch(e => { console.error("Ranking coverage failed",e); return []; }),
-        getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1").catch(e => { console.error("Latest AUM date failed",e); return []; }),
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1").catch(e => { console.error("Latest portfolio date failed",e); return []; }),
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1").catch(e => { console.error("Latest change date failed",e); return []; }),
         getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc").catch(e => { console.error("FII DII flows failed",e); return []; }),
@@ -319,7 +318,8 @@
       const latestDate = navs.reduce((max, item) => item.nav_date > max ? item.nav_date : max, navs[0].nav_date);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
-      if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
+      const aumSchemeCount = Number(aumCoverage[0]?.scheme_count || 0);
+      if (aumMetric) aumMetric.textContent = aumSchemeCount.toLocaleString("en-IN");
       if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
       renderTopFunds(topFunds);
       let holdingsFundCount = 0;
@@ -371,7 +371,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      const aumDate = latestAumReport?.[0]?.report_period || "latest available quarter";
+      const aumDate = aumCoverage[0]?.report_period || "latest available quarter";
       const flowHistory = flowRows.filter(x => x.market_segment === "NSE-CATEGORY-HISTORICAL");
       const flowHistoryDates = [...new Set(flowHistory.map(x => x.flow_date))].sort();
       const latestCombinedDate = flowRows.filter(x => x.market_segment === "NSE+BSE+MSEI").map(x => x.flow_date).sort().slice(-1)[0] || "not yet available";
