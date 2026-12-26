@@ -74,7 +74,7 @@ def parse_workbook(content):
             qty = number(values[5])
             market_lakhs = number(values[6])
             weight = number(values[7])
-            if not name:
+            if not name or norm(name) in {"TOTAL", "GRANDTOTAL", "NETASSETS", "NETASSETVALUE"}:
                 continue
             if qty is None and market_lakhs is None and weight is None:
                 continue
@@ -88,7 +88,12 @@ def parse_workbook(content):
                 "portfolio_weight_pct": str(weight) if weight is not None else None,
             })
         if holdings:
-            parsed[scheme_name] = holdings
+            # The workbook may repeat subtotal labels or duplicate the same line.
+            unique = {}
+            for holding in holdings:
+                key = (holding["isin"] or "", holding["security_name_raw"])
+                unique[key] = holding
+            parsed[scheme_name] = list(unique.values())
     wb.close()
     return parsed
 
