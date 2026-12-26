@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], selectedStock: null, selectedFund: null, fundRange: "3Y", screenSide: "all", screenRows: [] };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], fundRange: "3Y", screenSide: "all", screenRows: [] };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -19,6 +19,19 @@
   const sharesCr = (v) => v == null ? "—" : (Number(v)/1e7).toLocaleString("en-IN",{maximumFractionDigits:2})+" Cr";
   const moneyCr = (v) => v == null ? "—" : (Number(v)/1e7).toLocaleString("en-IN",{maximumFractionDigits:2});
   const dateLabel = (s) => s ? new Date(s+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
+
+  function downloadCsv(filename, rows) {
+    if(!rows||!rows.length)return;
+    const csv=rows.map(row=>row.map(value=>{
+      const text=value==null?"":String(value);
+      return '"'+text.replace(/"/g,'""')+'"';
+    }).join(",")).join("\r\n");
+    const blob=new Blob(["\\uFEFF",csv],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
   function setStatus(mode, text) { const el=$("#connection-status"); if(!el)return; el.classList.remove("ok","error"); if(mode)el.classList.add(mode); el.textContent=""; const dot=document.createElement("i"); el.append(dot,document.createTextNode(" "+text)); }
   async function getJson(path) {
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
@@ -157,6 +170,7 @@
     });
   }
   function renderStockHistory(rows, security, prices) {
+    state.stockHistoryRows=rows||[];state.stockPriceRows=prices||[];
     state.stockHistoryRows=rows||[];state.stockPriceRows=prices||[];
     const grouped=groupDisclosureRows(rows,prices);
     const latest=grouped[grouped.length-1],previous=grouped[grouped.length-2];
@@ -405,7 +419,8 @@
         $("#fund-aum-note").textContent="Latest scheme AUM: ₹"+fmt(lastAum.total_aum_crore,0)+" Cr at "+dateLabel(lastAum.report_period)+". AUM changes with market prices and net flows.";
       }else{drawLineChart("fund-aum-chart",[],[],{});$("#fund-aum-note").textContent="No scheme-level historical AUM found for this fund.";}
       const latestReport=portfolioMonth[0]?.report_month||null;
-      const portfolioRows=latestReport?await getJson("portfolio_snapshots?select=isin,security_name_raw,quantity,market_value_inr,portfolio_weight_pct,source_url&fund_id=eq."+encodeURIComponent(fund.id)+"&report_month=eq."+encodeURIComponent(latestReport)+"&order=market_value_inr.desc&limit=30"):[];
+      const portfolioRows=latestReport?await getJson("portfolio_snapshots?select=isin,security_name_raw,quantity,market_value_inr,portfolio_weight_pct,source_url&fund_id=eq."+encodeURIComponent(fund.id)+"&report_month=eq."+encodeURIComponent(latestReport)+"&order=market_value_inr.desc&limit=300"):[];
+      state.currentFundPositions=portfolioRows;
       $("#fund-positions-period").textContent=latestReport?"Report month "+dateLabel(latestReport):"No monthly portfolio report found.";
       $("#fund-position-count").textContent=portfolioRows.length+" positions shown";
       const pbody=$("#fund-positions-body");pbody.replaceChildren();
@@ -416,6 +431,7 @@
       if(!portfolioRows.length)emptyRow(pbody,4,"No latest monthly holdings for this fund.");
       const latestChange=changeMonth[0]?.report_month||null;
       const changes=latestChange?await getJson("fund_holding_changes?select=isin,quantity_change,quantity_change_pct,value_change_inr,current_value_inr,change_type,corporate_action_review&fund_id=eq."+encodeURIComponent(fund.id)+"&report_month=eq."+encodeURIComponent(latestChange)+"&limit=300"):[];
+      state.currentFundChanges=changes;
       changes.sort((a,b)=>Math.abs(Number(b.quantity_change_pct||0))-Math.abs(Number(a.quantity_change_pct||0)));
       $("#fund-changes-period").textContent=latestChange?"Compared with prior portfolio at "+dateLabel(latestChange):"No holding-change records available.";
       $("#fund-change-count").textContent=changes.length+" changes";
@@ -555,6 +571,27 @@
       state.navPage=0;renderNav();setStatus("ok","Live data connected");$("#dashboard-state").textContent="Institutional research data ready";
     }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
   }
+
+  $("#stock-export")?.addEventListener("click",()=>{
+    if(!state.selectedStock||!state.stockHistoryRows.length)return;
+    const grouped=groupDisclosureRows(state.stockHistoryRows,state.stockPriceRows);
+    const rows=[["Reporting month (quarter-end)","Price date","NSE close INR","FII stake %","FII shares","FII share change","FII position value INR","FII change value equivalent INR","DII stake %","DII shares","DII share change","DII position value INR","DII change value equivalent INR","Mutual fund stake % (within DII)","Mutual fund shares","Mutual fund position value INR","Net FII plus DII change equivalent INR","Filing source","NSE price source"]];
+    grouped.forEach(q=>rows.push([q.date,q.priceDate,q.price,q.fiiPct,q.fiiShares,q.fiiDelta,q.fiiValue,q.fiiDeltaValueCr==null?null:q.fiiDeltaValueCr*1e7,q.diiPct,q.diiShares,q.diiDelta,q.diiValue,q.diiDeltaValueCr==null?null:q.diiDeltaValueCr*1e7,q.mfPct,q.mfShares,q.mfValue,q.netDeltaValueCr==null?null:q.netDeltaValueCr*1e7,q.source,q.priceSource]));
+    downloadCsv((state.selectedStock.nse_symbol||state.selectedStock.isin)+"_institutional_history.csv",rows);
+  });
+  $("#fund-positions-export")?.addEventListener("click",()=>{
+    if(!state.currentFundPositions.length)return;
+    const rows=[["Security","ISIN","Portfolio weight %","Quantity","Market value INR"]];
+    state.currentFundPositions.forEach(x=>rows.push([x.security_name_raw,x.isin,x.portfolio_weight_pct,x.quantity,x.market_value_inr]));
+    downloadCsv((state.selectedFund?.scheme_code||"fund")+"_latest_portfolio.csv",rows);
+  });
+  $("#fund-changes-export")?.addEventListener("click",()=>{
+    if(!state.currentFundChanges.length)return;
+    const rows=[["Security","ISIN","Change type","Previous quantity","Current quantity","Quantity change","Quantity change %","Previous value INR","Current value INR","Value change INR","Corporate action review"]];
+    state.currentFundChanges.forEach(x=>rows.push([x.security_name,x.isin,x.change_type,x.previous_quantity,x.current_quantity,x.quantity_change,x.quantity_change_pct,x.previous_value_inr,x.current_value_inr,x.value_change_inr,x.corporate_action_review]));
+    downloadCsv((state.selectedFund?.scheme_code||"fund")+"_portfolio_changes.csv",rows);
+  });
+
   $("#stock-open")?.addEventListener("click",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);else $("#selected-stock-meta").textContent="No matched listed equity found. Choose a suggestion from the search list.";});
   $("#stock-search")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("#stock-open").click();});
   $("#stock-search")?.addEventListener("change",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);});
