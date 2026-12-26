@@ -51,7 +51,7 @@ try {
       status: read(".status")
     };
   });
-  console.log("DASHBOARD_METRICS", JSON.stringify(metrics));
+  // Includes the quarterly ownership panel after its NSE importer has populated the database.\n  console.log("DASHBOARD_METRICS", JSON.stringify(metrics));
   console.log("PAGE_ERRORS", JSON.stringify(pageErrors));
   console.log("CONSOLE_ERRORS", JSON.stringify(consoleErrors));
 
