@@ -191,8 +191,8 @@
     flowChart.replaceChildren();
     const NS="http://www.w3.org/2000/svg", W=900, H=240, left=48, right=18, top=18, bottom=34;
     const plotW=W-left-right, plotH=H-top-bottom, mid=top+plotH/2;
-    const series=historyDates.map(d=>({date:d,fii:byDate.get(d)?.FII ?? 0,dii:byDate.get(d)?.DII ?? 0}));
-    const maxAbs=Math.max(1,...series.flatMap(x=>[Math.abs(x.fii),Math.abs(x.dii)]));
+    const series=historyDates.map(d=>({date:d,fii:byDate.get(d)?.FII ?? null,dii:byDate.get(d)?.DII ?? null}));
+    const maxAbs=Math.max(1,...series.flatMap(x=>[x.fii,x.dii].filter(v=>v!=null).map(Math.abs)));
     const xAt=i=>series.length<=1?left+plotW/2:left+i*plotW/(series.length-1);
     const yAt=v=>mid-(v/maxAbs)*(plotH/2-8);
     const add=(tag,attrs,textValue)=>{const e=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs||{}))e.setAttribute(k,String(v)); if(textValue!=null)e.textContent=textValue; flowChart.appendChild(e); return e;};
@@ -200,9 +200,15 @@
     add("text",{x:8,y:top+5,fill:"#91a2b9","font-size":10},maxAbs.toLocaleString("en-IN",{maximumFractionDigits:0}));
     add("text",{x:8,y:H-bottom+3,fill:"#91a2b9","font-size":10},(-maxAbs).toLocaleString("en-IN",{maximumFractionDigits:0}));
     for (const [key,color] of [["fii","#80aaff"],["dii","#6ee7c2"]]) {
-      const pts=series.map((x,i)=>xAt(i)+","+yAt(x[key])).join(" ");
-      if (series.length>1) add("polyline",{points:pts,fill:"none",stroke:color,"stroke-width":2.5,"stroke-linejoin":"round","stroke-linecap":"round"});
-      series.forEach((x,i)=>add("circle",{cx:xAt(i),cy:yAt(x[key]),r:series.length>35?1.8:4,fill:color}));
+      let segment=[];
+      const drawSegment=()=>{if(segment.length>1)add("polyline",{points:segment.join(" "),fill:"none",stroke:color,"stroke-width":2.5,"stroke-linejoin":"round","stroke-linecap":"round"});segment=[];};
+      series.forEach((x,i)=>{
+        if(x[key]==null){drawSegment();return;}
+        const px=xAt(i),py=yAt(x[key]);
+        segment.push(px+","+py);
+        add("circle",{cx:px,cy:py,r:series.length>35?1.8:4,fill:color});
+      });
+      drawSegment();
     }
     if (historyDates.length) {
       add("text",{x:left,y:H-8,fill:"#91a2b9","font-size":10},historyDates[0]);
