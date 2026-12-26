@@ -19,6 +19,12 @@ def main():
     wb = load_workbook(BytesIO(response.content), read_only=True, data_only=True)
     print("SHEET_COUNT:", len(wb.sheetnames))
     print("SHEETS:", wb.sheetnames[:160])
+    for sheet_name in ["Index", "SFLEXI", "SMIDCAP", "SCF"]:
+        if sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+            print(f"DETAIL_SHEET: {sheet_name}")
+            for ridx, row in enumerate(ws.iter_rows(min_row=1, max_row=15, values_only=True), 1):
+                print(f"ROW[{sheet_name}:{ridx}]:", [clean(v) for v in row[:14]])
     found = 0
     for sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
