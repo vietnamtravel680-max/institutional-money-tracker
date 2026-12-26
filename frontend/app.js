@@ -85,7 +85,7 @@
     $("#selected-stock-meta").textContent=message||"Quarterly NSE shareholding-pattern disclosures";
     $("#selected-stock-date").textContent="No selected company";
     ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-fii-value","stock-dii-value","stock-price-date","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
-    emptyRow($("#stock-history-body"),14,message||"No quarterly disclosures found.");
+    emptyRow($("#stock-history-body"),16,message||"No quarterly disclosures found.");
     emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
     drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
   }
@@ -176,12 +176,12 @@
     $("#selected-stock-name").textContent=security.security_name||"Loading stock…";
     $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
     $("#selected-stock-meta").textContent="Loading published disclosures and fund portfolios…";
-    emptyRow($("#stock-history-body"),14,"Loading quarterly disclosure history…");
+    emptyRow($("#stock-history-body"),16,"Loading quarterly disclosure history…");
     try{
       const rawPath="shareholding_disclosures?select=issuer_isin,issuer_name,quarter_end,investor_type,shares_held,holding_pct,source_url&issuer_isin=eq."+encodeURIComponent(isin)+"&order=quarter_end.asc";
       const [raw,prices]=await Promise.all([getAll(rawPath),getAll("security_quarter_prices?select=quarter_end,price_date,close_price,source_url&isin=eq."+encodeURIComponent(isin)+"&order=quarter_end.asc")]);renderStockHistory(raw,security,prices);
       await loadStockPortfolios(security);
-    }catch(err){console.error(err);$("#selected-stock-meta").textContent="Could not load stock data: "+err.message;emptyRow($("#stock-history-body"),14,"The stock history query failed. Check the data connection.");}
+    }catch(err){console.error(err);$("#selected-stock-meta").textContent="Could not load stock data: "+err.message;emptyRow($("#stock-history-body"),16,"The stock history query failed. Check the data connection.");}
   }
   async function loadStockPortfolios(security) {
     const from=getRangeCutoff(state.stockRange);
