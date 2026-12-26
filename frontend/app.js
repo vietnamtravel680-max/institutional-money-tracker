@@ -189,32 +189,32 @@
   }
   async function loadStockPortfolios(security) {
     const from=getRangeCutoff(state.stockRange);
-    let path="portfolio_snapshots?select=report_month,fund_id,quantity,market_value_inr,portfolio_weight_pct,security_name_raw&isin=eq."+encodeURIComponent(security.isin)+"&order=report_month.asc";
-    if(from)path+="&report_month=gte."+from;
-    const snapshots=await getAll(path);
-    if(!snapshots.length){drawLineChart("stock-fund-chart",[],[],{});emptyRow($("#stock-funds-body"),3,"No matched monthly fund holdings for this stock in the selected range.");$("#stock-fund-count").textContent="0 funds";$("#stock-fund-note").textContent="No tracked Top 100 fund portfolio rows matched this ISIN.";return;}
-    const ids=[...new Set(snapshots.map(x=>x.fund_id).filter(Boolean))];
-    const fundMap=new Map();
-    for(let i=0;i<ids.length;i+=150){
-      const part=ids.slice(i,i+150),inExpr="("+part.join(",")+")";
-      const funds=await getJson("funds?select=id,scheme_name,amc_name&id=in."+encodeURIComponent(inExpr));
-      funds.forEach(f=>fundMap.set(f.id,f));
+    const exposurePath="rpc/get_stock_fund_exposure?p_isin="+encodeURIComponent(security.isin)+(from?"&p_from="+encodeURIComponent(from):"");
+    const exposure=await getAll(exposurePath);
+    if(!exposure.length){
+      drawLineChart("stock-fund-chart",[],[],{});
+      emptyRow($("#stock-funds-body"),3,"No current Top 100 mutual-fund portfolio rows found for this stock.");
+      $("#stock-fund-count").textContent="0 funds";
+      $("#stock-fund-note").textContent="No matched monthly holdings in the selected range.";
+      return;
     }
-    const months=new Map();
-    snapshots.forEach(s=>{
-      if(!months.has(s.report_month))months.set(s.report_month,{value:0,funds:new Set(),rows:[]});
-      const m=months.get(s.report_month),v=Number(s.market_value_inr||0);
-      m.value+=v;m.funds.add(s.fund_id);m.rows.push(s);
-    });
-    const dates=[...months.keys()].sort();
-    drawLineChart("stock-fund-chart",dates,[{name:"Reported fund value",color:"#159b82",values:dates.map(d=>months.get(d).value/1e7)}],{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
-    const lastDate=dates[dates.length-1],latest=months.get(lastDate);
-    $("#stock-fund-count").textContent=latest.funds.size+" funds";
-    $("#stock-fund-note").textContent="Latest portfolio month "+dateLabel(lastDate)+" · "+latest.funds.size+" funds · earlier range "+dateLabel(dates[0])+" to "+dateLabel(lastDate);
-    const holdings=latest.rows.map(s=>({s,f:fundMap.get(s.fund_id)})).sort((a,b)=>Number(b.s.market_value_inr||0)-Number(a.s.market_value_inr||0));
+    const dates=exposure.map(x=>x.report_month).sort();
+    const byDate=new Map(exposure.map(x=>[x.report_month,x]));
+    drawLineChart("stock-fund-chart",dates.map(dateLabel),[
+      {name:"Reported fund value",color:"#159b82",values:dates.map(d=>Number(byDate.get(d).market_value_inr||0)/1e7)}
+    ],{height:280,valueFormat:v=>"₹"+Number(v).toFixed(0)+" Cr"});
+    const latestDate=dates[dates.length-1],latestAgg=byDate.get(latestDate);
+    $("#stock-fund-count").textContent=(latestAgg.fund_count||0)+" funds";
+    $("#stock-fund-note").textContent="Latest portfolio month "+dateLabel(latestDate)+" · "+(latestAgg.fund_count||0)+" Top 100 funds · earlier range "+dateLabel(dates[0])+" to "+dateLabel(latestDate);
+
+    const holders=await getAll("rpc/get_stock_fund_latest_holders?p_isin="+encodeURIComponent(security.isin));
     const body=$("#stock-funds-body");body.replaceChildren();
-    holdings.slice(0,30).forEach(({s,f})=>appendRow(body,[(f&&f.scheme_name)||"Tracked mutual fund",pct(s.portfolio_weight_pct),moneyCr(s.market_value_inr)]));
-    if(!holdings.length)emptyRow(body,3,"No fund rows found for the latest month.");
+    holders.slice(0,30).forEach(h=>appendRow(body,[
+      h.scheme_name||"Tracked mutual fund",
+      pct(h.portfolio_weight_pct),
+      moneyCr(h.market_value_inr)
+    ]));
+    if(!holders.length)emptyRow(body,3,"No current Top 100 funds reported this stock in the latest portfolio month.");
   }
   function renderScreener() {
     const sort=$("#screener-sort")?.value||"net", rows=state.screenRows.slice();
