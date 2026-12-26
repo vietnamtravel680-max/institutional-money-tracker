@@ -21,7 +21,7 @@ try {
     const top = document.querySelector("#ranked-fund-metric")?.textContent?.trim();
     const schemes = document.querySelector("#live-scheme-total")?.textContent?.trim();
     return top && top !== "—" && schemes && schemes !== "—";
-  }, { timeout: 120000 });
+  }, undefined, { timeout: 120000 });
 
   // Give the holdings and flows panels time to finish their independent requests.
   await page.waitForTimeout(5000);
