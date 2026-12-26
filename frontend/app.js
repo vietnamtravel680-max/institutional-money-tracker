@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], fundRange: "3Y", screenSide: "all", screenRows: [] };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [] };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -333,19 +333,26 @@
   }
 
   function renderScreener() {
-    const sort=$("#screener-sort")?.value||"net_value", rows=state.screenRows.slice();
+    const sort=$("#screener-sort")?.value||"net_value";
+    const investor=$("#screener-investor")?.value||state.screenInvestor||"net";
+    state.screenInvestor=investor;
+    const rows=state.screenRows.slice();
     rows.sort((a,b)=>Number(b[sort]??-Infinity)-Number(a[sort]??-Infinity));
-    const filtered=rows.filter(x=>state.screenSide==="all"||(state.screenSide==="buy"?(x.netValue??x.net)>0:(x.netValue??x.net)<0));
+    const selectedValue=x=>investor==="fii"?(x.fiiValue??x.fii):
+      investor==="dii"?(x.diiValue??x.dii):
+      investor==="mf"?(x.mfValue??x.mf):
+      (x.netValue??x.net);
+    const filtered=rows.filter(x=>state.screenSide==="all"||(state.screenSide==="buy"?selectedValue(x)>0:selectedValue(x)<0));
     const body=$("#screener-body");body.replaceChildren();
-    if(!filtered.length){emptyRow(body,9,"No comparable shareholding change is available for this reporting month.");return;}
+    if(!filtered.length){emptyRow(body,11,"No comparable shareholding change is available for this investor category and reporting month.");return;}
     filtered.slice(0,100).forEach(x=>{
       const crValue=v=>v==null?"—":(v>0?"+":"")+fmt(v,1);
-      const tr=appendRow(body,[x.name,pp(x.fii),crValue(x.fiiValue),pp(x.dii),crValue(x.diiValue),crValue(x.netValue),pct(x.latestFii),pct(x.latestDii),dateLabel(x.quarter)]);
-      if(x.netValue!=null)tr.classList.add(x.netValue>=0?"positive":"negative");
-      tr.className="stock-row";tr.dataset.isin=x.isin;
+      const tr=appendRow(body,[x.name,pp(x.fii),crValue(x.fiiValue),pp(x.dii),crValue(x.diiValue),pp(x.mf),crValue(x.mfValue),crValue(x.netValue),pct(x.latestFii),pct(x.latestDii),dateLabel(x.quarter)]);
+      tr.className="stock-row "+(selectedValue(x)>=0?"positive":"negative");tr.dataset.isin=x.isin;
     });
-    const quarters=[...new Set(filtered.map(x=>x.quarter))].sort();
-    $("#screener-period").textContent=quarters.length?"Latest comparable disclosure month: "+dateLabel(quarters[quarters.length-1])+" · "+filtered.length+" stocks. ₹ equivalents use the reporting-month close.":"No comparable disclosure month";
+    const periods=[...new Set(filtered.map(x=>x.quarter))].sort();
+    const label=investor==="fii"?"FII / FPI":investor==="dii"?"Total DII":investor==="mf"?"mutual-fund component within DII":"combined FII + DII";
+    $("#screener-period").textContent=periods.length?"Latest comparable disclosure month: "+dateLabel(periods[periods.length-1])+" · "+filtered.length+" stocks · increased/reduced filter: "+label+".":"No comparable disclosure month";
   }
   function renderFunds(items) {
     const body=$("#top-funds-body");body.replaceChildren();
@@ -643,6 +650,8 @@
             net:Number(c.fii_change_pp||0)+Number(c.dii_change_pp||0),
             fiiValue:c.fii_change_value_inr==null?null:Number(c.fii_change_value_inr)/1e7,
             diiValue:c.dii_change_value_inr==null?null:Number(c.dii_change_value_inr)/1e7,
+            mf:Number(c.mutual_fund_change_pp||0),
+            mfValue:c.mutual_fund_change_value_inr==null?null:Number(c.mutual_fund_change_value_inr)/1e7,
             netValue:c.net_change_value_inr==null?null:Number(c.net_change_value_inr)/1e7,
             latestFii:latest?.fii_pct??null,
             latestDii:latest?.dii_pct??null,
@@ -740,6 +749,7 @@
   document.querySelectorAll("[data-flow-range]").forEach(b=>b.addEventListener("click",async()=>{state.flowRange=b.dataset.flowRange;document.querySelectorAll("[data-flow-range]").forEach(x=>x.classList.toggle("active",x===b));try{const rows=await getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.asc");renderFlows(rows);}catch(e){console.error(e);}}));
   document.querySelectorAll("[data-screen-side]").forEach(b=>b.addEventListener("click",()=>{state.screenSide=b.dataset.screenSide;document.querySelectorAll("[data-screen-side]").forEach(x=>x.classList.toggle("active",x===b));renderScreener();}));
   $("#screener-sort")?.addEventListener("change",renderScreener);
+  $("#screener-investor")?.addEventListener("change",renderScreener);
   function openStockResearch(security) {
     if(!security)return;
     const currentPage=document.body?.dataset?.page||"home";
