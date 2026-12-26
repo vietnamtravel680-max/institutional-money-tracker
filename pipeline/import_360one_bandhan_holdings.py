@@ -66,11 +66,12 @@ def main():
             if period<"2023-12" or period>"2026-11": continue
             if slug=="360one" and "360one" not in fname: continue
             if slug=="bandhan" and "bandhan" not in fname: continue
-            score=SequenceMatcher(None,fname,key).ratio()
-            if score>=0.90:
+            short_name=fname.replace("360one","").replace("bandhan","")
+            score=max(SequenceMatcher(None,fname,key).ratio(),SequenceMatcher(None,short_name,key).ratio())
+            if score>=0.72:
                 candidate_scores[(slug,key)]=max(score,candidate_scores.get((slug,key),0))
         best=sorted([(score,slug,key) for (slug,key),score in candidate_scores.items()],reverse=True)
-        if not best or (len(best)>1 and best[0][0]<best[1][0]+0.04 and best[0][2]!=best[1][2]):
+        if not best or (len(best)>1 and best[0][0]<best[1][0]+0.08 and best[0][2]!=best[1][2]):
             unmatched.append(fund["scheme_name"])
             continue
         score,slug,key=best[0]
