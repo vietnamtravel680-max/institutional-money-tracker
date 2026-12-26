@@ -6,6 +6,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, timedelta
 from dateutil import parser as dateparser
 from supabase import create_client
+try:
+    from curl_cffi import requests as curl_requests
+except ImportError:
+    curl_requests = None
 
 BASE="https://www.nseindia.in"
 PAGE=BASE+"/companies-listing/corporate-filings-shareholding-pattern"
@@ -79,16 +83,20 @@ def get_bulk_filings(session, from_date, to_date):
 def download_xbrl(url):
     h={**HEADERS,"Accept":"application/xml,text/xml,*/*"}
     last=None
-    for attempt in range(4):
+    for attempt in range(6):
         try:
-            r=requests.get(url,headers=h,timeout=(30,90))
+            if curl_requests is not None:
+                r=curl_requests.get(url,headers=h,timeout=90,impersonate="chrome")
+            else:
+                r=requests.get(url,headers=h,timeout=(30,90))
             if r.status_code in (403,429,500,502,503,504):
-                time.sleep(1.0*(attempt+1)); continue
+                last=RuntimeError(f"HTTP {r.status_code}")
+                time.sleep(1.5*(attempt+1)); continue
             r.raise_for_status()
             return r.content
         except Exception as exc:
             last=exc
-            time.sleep(0.7*(attempt+1))
+            time.sleep(1.0*(attempt+1))
     raise RuntimeError(f"XBRL download failed: {last}")
 
 def process_item(item, security):
@@ -136,7 +144,22 @@ def main():
     for symbol,records in by_symbol_date.items():
         for report_date,item in sorted(records.items(),reverse=True)[:2]:
             selected.append((symbol,report_date,item,by_symbol[symbol]))
-    print("BULK_API",source_url,"records",len(raw),"symbols_matched",len(by_symbol_date),"filings_selected",len(selected))
+
+    # Re-run only missing issuer/quarter pairs. Existing complete rows are retained.
+    existing_types=defaultdict(set)
+    offset=0
+    while True:
+        page=sb.table("shareholding_disclosures").select("issuer_isin,quarter_end,investor_type").range(offset,offset+999).execute().data or []
+        for row in page:
+            existing_types[(row["issuer_isin"],row["quarter_end"])].add(row["investor_type"])
+        if len(page)<1000: break
+        offset+=1000
+    required_types=set(MEMBERS.values())
+    before=len(selected)
+    selected=[x for x in selected if existing_types.get((x[3]["isin"],x[1]),set()) < required_types]
+    print("BULK_API",source_url,"records",len(raw),"symbols_matched",len(by_symbol_date),
+          "candidate_filings",before,"already_complete_skipped",before-len(selected),
+          "filings_to_fetch",len(selected))
     rows=[]; failures=[]
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures={pool.submit(process_item,item,security):(symbol,report_date) for symbol,report_date,item,security in selected}
