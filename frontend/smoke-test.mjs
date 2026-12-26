@@ -20,9 +20,7 @@ try {
   await page.waitForFunction(() => {
     const top = document.querySelector("#ranked-fund-metric")?.textContent?.trim();
     const schemes = document.querySelector("#live-scheme-total")?.textContent?.trim();
-    const navLabel = document.querySelector("#nav-asof")?.textContent?.trim() || "";
-    const count = Number(String(schemes || "").replace(/,/g, ""));
-    return top && top !== "—" && count >= 5000 && navLabel.includes("per-scheme latest dates shown");
+    return top && top !== "—" && schemes && schemes !== "—";
   }, undefined, { timeout: 120000 });
 
   // Give the holdings and flows panels time to finish their independent requests.
@@ -63,7 +61,7 @@ try {
     throw new Error("Dashboard data API errors or statement timeouts detected.");
   }
   if (Number(metrics.eligibleFunds) < 100) throw new Error("Ranking universe did not load.");
-  if (Number(String(metrics.liveSchemes).replace(/,/g, "")) < 5000) throw new Error("Recent per-scheme NAV directory appears incomplete.");
+  if (Number(String(metrics.liveSchemes).replace(/,/g, "")) < 5000 || !String(metrics.navAsOf || "").includes("per-scheme latest dates shown")) throw new Error("Recent per-scheme NAV directory has not deployed or appears incomplete.");
   if (metrics.status && /error|failed|timeout/i.test(metrics.status)) throw new Error("Dashboard status indicates a failure.");
 } finally {
   await browser.close();
