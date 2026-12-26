@@ -229,6 +229,13 @@
       } else {
         renderHoldings([], portfolioFunds, null);
       }
+      if (Array.isArray(latestChange) && latestChange.length) {
+        const changeDate = latestChange[0].report_month;
+        const changeRows = await getAll("fund_holding_changes?select=fund_id,isin,security_name,quantity_change,value_change_inr,change_type,report_month&report_month=eq." + changeDate);
+        renderChanges(changeRows, portfolioFunds, changeDate);
+      } else {
+        renderChanges([], portfolioFunds, null);
+      }
       const names = new Map(funds.map(f => [f.scheme_code, f.scheme_name]));
       rows = navs.map(n => ({
         ...n,
