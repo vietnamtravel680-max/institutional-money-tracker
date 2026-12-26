@@ -21,6 +21,9 @@ def main():
         print("SHEETS",scheme,wb.sheetnames)
         for sn in wb.sheetnames[:3]:
             ws=wb[sn]
+            for rn,row in enumerate(ws.iter_rows(min_row=1,max_row=18,values_only=True),1):
+                print("TOPROW",scheme,sn,rn,[str(v or "") for v in list(row)[:18]])
+            ws=wb[sn]
             found=False
             for rn,row in enumerate(ws.iter_rows(min_row=1,max_row=min(ws.max_row or 1,60),values_only=True),1):
                 vals=[str(v or "").strip() for v in row]
