@@ -10,37 +10,37 @@
 <body>
 <header class="topbar">
   <a class="brand" href="#"><span class="brandmark">IM</span><span>Institutional<span class="muted">Tracker</span></span></a>
-  <nav><a class="active" href="#overview">Overview</a><a href="#funds">Funds</a><a href="#stocks">Stocks</a><a href="#flows">FII / DII</a><a href="#methodology">Methodology</a></nav>
-  <span class="status"><i></i> Data connection pending</span>
+  <nav><a class="active" href="#overview">Overview</a><a href="#funds">Mutual funds</a><a href="#stocks">Stocks</a><a href="#flows">FII / DII</a><a href="#methodology">Methodology</a></nav>
+  <span class="status"><i></i> Connecting…</span>
 </header>
 <main>
 <section class="hero" id="overview">
   <div><p class="eyebrow">INDIA · INSTITUTIONAL OWNERSHIP INTELLIGENCE</p>
   <h1>Follow the money.<br><em>Understand the moves.</em></h1>
   <p class="sub">Track disclosed mutual-fund portfolios, stock-level holding changes and institutional market flows — with source dates and transparent calculations.</p>
-  <div class="hero-actions"><a class="button primary" href="#funds">Explore fund universe</a><a class="button secondary" href="#methodology">How the data works</a></div></div>
-  <div class="hero-card"><div class="card-head"><span>TRACKING UNIVERSE</span><span class="pill">CONFIGURED</span></div>
-    <div class="big-number">100 <small>target schemes</small></div>
-    <div class="mini-grid"><div><b>36 mo</b><span>history target</span></div><div><b>Monthly</b><span>portfolio data</span></div><div><b>Daily</b><span>aggregate flow checks</span></div><div><b>Public</b><span>read-only access</span></div></div>
+  <div class="hero-actions"><a class="button primary" href="#funds">Explore mutual funds</a><a class="button secondary" href="#methodology">How the data works</a></div></div>
+  <div class="hero-card"><div class="card-head"><span>LIVE AMFI NAV FEED</span><span class="pill">IMPORT WORKING</span></div>
+    <div class="big-number"><span id="live-scheme-total">—</span> <small>schemes loaded</small></div>
+    <div class="mini-grid"><div><b>Daily</b><span>NAV source refresh</span></div><div><b>Monthly</b><span>Portfolio disclosures</span></div><div><b>Quarterly</b><span>Shareholding disclosures</span></div><div><b>Public</b><span>Read-only website</span></div></div>
   </div>
 </section>
-<section class="notice"><b>Data status:</b> The website shell is deployed-ready, but verified source adapters have not yet been connected. No sample numbers are presented as real market data.</section>
+<section class="notice"><b>Data status:</b> Connecting to the verified AMFI NAV records stored in Supabase. Holdings, AUM and institutional flows will be added from their own verified sources.</section>
 <section class="section" id="overview-cards">
-  <div class="section-title"><div><p class="eyebrow">MARKET PULSE</p><h2>Institutional activity</h2></div><span class="asof">Waiting for first verified data load</span></div>
+  <div class="section-title"><div><p class="eyebrow">DATA COVERAGE</p><h2>Current data availability</h2></div><span class="asof" id="nav-asof">Checking latest NAV date…</span></div>
   <div class="metrics">
-    <article class="metric"><span>Funds in current universe</span><strong>—</strong><small>Top 100 selection pending</small></article>
-    <article class="metric"><span>Stocks covered</span><strong>—</strong><small>Unique disclosed securities</small></article>
-    <article class="metric"><span>MF net accumulation</span><strong>—</strong><small>Latest comparable month</small></article>
-    <article class="metric"><span>FII / DII net flow</span><strong>—</strong><small>Latest available market session</small></article>
+    <article class="metric"><span>Schemes with latest NAV</span><strong id="live-scheme-metric">—</strong><small>Official AMFI feed</small></article>
+    <article class="metric"><span>Stock holdings</span><strong>—</strong><small>Monthly portfolio feed pending</small></article>
+    <article class="metric"><span>Fund AUM and returns</span><strong>—</strong><small>Not inferred from NAV</small></article>
+    <article class="metric"><span>FII / DII flows</span><strong>—</strong><small>Exchange data feed pending</small></article>
   </div>
 </section>
 <section class="section" id="funds">
- <div class="section-title"><div><p class="eyebrow">SCHEME INTELLIGENCE</p><h2>Top 100 mutual funds</h2><p class="desc">Equity, flexi-cap, mid-cap and small-cap. Ranked using a composite AUM and performance score.</p></div></div>
- <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Scheme</th><th>Category</th><th>AUM</th><th>1Y return</th><th>3Y CAGR</th><th>Score</th></tr></thead><tbody><tr><td colspan="7" class="empty">Fund universe will appear after verified scheme and NAV data are connected.</td></tr></tbody></table></div>
+ <div class="section-title"><div><p class="eyebrow">SCHEME INTELLIGENCE</p><h2>Live mutual fund NAV directory</h2><p class="desc">Search the latest official NAV records. This is the complete AMFI feed, not yet the selected and ranked top-100 fund universe.</p></div><span class="asof" id="scheme-count">Loading schemes…</span></div>
+ <div class="filters"><input id="scheme-search" aria-label="Search mutual fund scheme" placeholder="Search scheme name, code, plan or option"><button class="button secondary" id="scheme-prev" type="button" disabled>Previous</button><span id="scheme-page" class="asof">Page —</span><button class="button secondary" id="scheme-next" type="button" disabled>Next</button></div>
+ <div class="table-wrap"><table><thead><tr><th>Scheme</th><th>Plan</th><th>Option</th><th>Latest NAV</th><th>NAV date</th></tr></thead><tbody id="live-funds-body"><tr><td colspan="5" class="empty">Loading verified AMFI NAV data…</td></tr></tbody></table></div>
 </section>
 <section class="section" id="stocks">
  <div class="section-title"><div><p class="eyebrow">SECURITY INTELLIGENCE</p><h2>Stock accumulation screener</h2><p class="desc">Compare monthly disclosed quantities across the tracked fund universe.</p></div></div>
- <div class="filters"><input aria-label="Search stock" placeholder="Search company, symbol or ISIN" disabled><select disabled><option>Latest month</option></select><select disabled><option>All change types</option></select></div>
  <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Funds holding</th><th>Funds increasing</th><th>Funds reducing</th><th>Net quantity change</th></tr></thead><tbody><tr><td colspan="5" class="empty">Stock-level results will appear after monthly portfolio snapshots are ingested.</td></tr></tbody></table></div>
 </section>
 <section class="section" id="flows">
@@ -49,9 +49,10 @@
 </section>
 <section class="section" id="methodology">
  <div class="section-title"><div><p class="eyebrow">TRANSPARENCY</p><h2>Methodology &amp; data quality</h2></div></div>
- <div class="method-grid"><article class="panel"><h3>Fund ranking</h3><p>50% AUM percentile + 30% 3-year CAGR percentile + 20% 1-year return percentile. Like-for-like scheme plans and options only.</p></article><article class="panel"><h3>Holding changes</h3><p>Current disclosed quantity minus previous disclosed quantity. This is a net holding change, not proof of trades. Corporate actions require review.</p></article><article class="panel"><h3>FII / DII</h3><p>Daily exchange flows are aggregate market figures. Stock-level ownership changes come from disclosed shareholding patterns, usually quarterly.</p></article></div>
+ <div class="method-grid"><article class="panel"><h3>Fund ranking</h3><p>50% AUM percentile + 30% 3-year CAGR percentile + 20% 1-year return percentile. Like-for-like scheme plans and options only. Rankings will appear only when source data is available.</p></article><article class="panel"><h3>Holding changes</h3><p>Current disclosed quantity minus previous disclosed quantity. This is a net holding change, not proof of trades. Corporate actions require review.</p></article><article class="panel"><h3>FII / DII</h3><p>Daily exchange flows are aggregate market figures. Stock-level ownership changes come from disclosed shareholding patterns, usually quarterly.</p></article></div>
 </section>
 </main>
 <footer><span>Institutional Money Tracker</span><span>Independent research tool · Not investment advice</span></footer>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body></html>
