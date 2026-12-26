@@ -20,6 +20,7 @@
   const flowChart = document.querySelector("#flows-chart");
   const ownershipBody = document.querySelector("#ownership-body");
   const ownershipAsOf = document.querySelector("#ownership-asof");
+  const ownershipChangeBody = document.querySelector("#ownership-change-body");
   const pageSize = 50;
   let rows = [];
   let filtered = [];
@@ -156,6 +157,23 @@
     if (ownershipAsOf) ownershipAsOf.textContent="Latest disclosure: "+reportDate+" · "+items.length.toLocaleString("en-IN")+" issuers returned";
   }
 
+  function renderOwnershipChanges(items) {
+    if (!ownershipChangeBody) return;
+    ownershipChangeBody.replaceChildren();
+    if (!items.length) {
+      const tr=document.createElement("tr"); const td=cell("No comparable quarterly ownership records yet.");
+      td.colSpan=5; td.className="empty"; tr.appendChild(td); ownershipChangeBody.appendChild(tr); return;
+    }
+    const pp=v=>v==null?"—":(Number(v)>0?"+":"")+Number(v).toFixed(2)+" pp";
+    for (const item of items.slice(0,50)) {
+      const tr=document.createElement("tr");
+      tr.append(cell(item.issuer_name+" · "+item.issuer_isin),
+        cell(pp(item.fii_change_pp)),cell(pp(item.dii_change_pp)),
+        cell(pp(item.mutual_fund_change_pp)),cell(item.latest_quarter));
+      ownershipChangeBody.appendChild(tr);
+    }
+  }
+
   function renderFlows(rows) {
     const combined = rows.filter(x => x.market_segment === "NSE+BSE+MSEI");
     const history = rows.filter(x => x.market_segment === "NSE-CATEGORY-HISTORICAL");
@@ -270,7 +288,7 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows] = await Promise.all([
+      const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows] = await Promise.all([
         getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
         getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
@@ -279,7 +297,8 @@
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
         getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc"),
-        getJson("rpc/get_latest_stock_ownership?limit=100")
+        getJson("rpc/get_latest_stock_ownership?limit=100"),
+        getJson("rpc/get_stock_ownership_changes?limit=100")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
@@ -296,6 +315,7 @@
       const changesDesc = document.querySelector("#changes-desc");
       renderFlows(flowRows);
       renderOwnership(ownershipRows);
+      renderOwnershipChanges(ownershipChangeRows);
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
         const [portfolioRows, coverageRows, missingFunds] = await Promise.all([
