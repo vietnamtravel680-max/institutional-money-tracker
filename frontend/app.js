@@ -249,6 +249,48 @@
     $("#aum-history-asof").textContent="Latest AMFI quarter: "+dateLabel(latest.report_period)+" · "+fmt(latest.scheme_count,0)+" schemes";
   }
 
+
+  function renderAumIntelligence(trend, amcs) {
+    const rows=(trend||[]).slice().sort((a,b)=>a.report_period.localeCompare(b.report_period));
+    const body=$("#aum-amc-body"); if(!body)return;
+    body.replaceChildren();
+    if(!rows.length){
+      emptyRow(body,4,"No historical AUM is available for the current Top 100 cohort.");
+      drawLineChart("top100-aum-chart",[],[],{});
+      return;
+    }
+    const first=rows[0],latest=rows[rows.length-1];
+    const firstAum=Number(first.total_aum_crore||0),latestAum=Number(latest.total_aum_crore||0);
+    const growth=firstAum>0?(latestAum/firstAum-1)*100:null;
+    const sortedAmcs=(amcs||[]).slice().sort((a,b)=>Number(b.total_aum_crore||0)-Number(a.total_aum_crore||0));
+    const leader=sortedAmcs[0]||{};
+    const leaderShare=latestAum>0?Number(leader.total_aum_crore||0)/latestAum*100:null;
+    const lakhCr=v=>"₹"+(Number(v)/100000).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+" lakh Cr";
+    $("#aum-total-latest").textContent=lakhCr(latestAum);
+    $("#aum-growth-three-year").textContent=growth==null?"—":(growth>0?"+":"")+fmt(growth,1)+"%";
+    $("#aum-growth-amount").textContent="Increase of "+lakhCr(latestAum-firstAum)+" since "+dateLabel(first.report_period);
+    $("#aum-leading-amc").textContent=leader.amc_name||"—";
+    $("#aum-leading-amc-note").textContent=leaderShare==null?"AMC breakdown unavailable":fmt(leaderShare,1)+"% of reported cohort AUM";
+    $("#aum-funds-reported").textContent=String(latest.funds_reported??"—")+"/100";
+    $("#aum-funds-note").textContent="Schemes with a report at "+dateLabel(latest.report_period);
+    $("#aum-latest-date").textContent="Latest AAUM: "+dateLabel(latest.report_period);
+    $("#aum-amc-date").textContent=dateLabel(sortedAmcs[0]?.report_period||latest.report_period);
+    drawLineChart("top100-aum-chart",rows.map(x=>dateLabel(x.report_period)),[
+      {name:"Combined AUM",color:"#3978d7",values:rows.map(x=>Number(x.total_aum_crore||0))}
+    ],{height:300,valueFormat:v=>"₹"+(Number(v)/100000).toFixed(2)+"L Cr"});
+    $("#aum-history-note").textContent="₹"+fmt(firstAum,0)+" Cr at "+dateLabel(first.report_period)+" → ₹"+fmt(latestAum,0)+" Cr at "+dateLabel(latest.report_period)+". Cohort is the current Top 100, held constant historically.";
+    if(!sortedAmcs.length){emptyRow(body,4,"No AMC-level AUM split is available.");return;}
+    sortedAmcs.forEach(a=>{
+      const amount=Number(a.total_aum_crore||0),share=latestAum>0?amount/latestAum*100:0;
+      const visual=document.createElement("div");visual.className="aum-share-cell";
+      const bar=document.createElement("div");bar.className="aum-share-track";
+      const fill=document.createElement("span");fill.style.width=Math.max(0,Math.min(100,share))+"%";bar.append(fill);
+      const label=document.createElement("b");label.textContent=fmt(share,1)+"%";
+      visual.append(bar,label);
+      appendRow(body,[a.amc_name||"Unknown AMC",a.funds_reported??"—",fmt(amount,0),visual]);
+    });
+  }
+
   function renderPortfolioRows(rows, type) {
     const body=$(type==="holdings"?"#holdings-body":"#changes-body");body.replaceChildren();
     if(!rows.length){emptyRow(body,type==="holdings"?3:4,"No data is available for this report month.");return;}
@@ -301,7 +343,7 @@
     if(!config.supabaseUrl||!config.supabasePublishableKey){setStatus("error","Configuration missing");return;}
     try{
       setStatus("", "Connecting");
-      const [navs,funds,securities,ownership,changes,flows,latestPortfolio,latestChange,aumCoverage,aumHistory] = await Promise.all([
+      const [navs,funds,securities,ownership,changes,flows,latestPortfolio,latestChange,aumCoverage,aumHistory,aumTrend,aumAmc] = await Promise.all([
         getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
         getAll("funds?select=id,scheme_name,amc_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("securities?select=isin,security_name,issuer_name,nse_symbol,instrument_type&instrument_type=eq.EQUITY&order=security_name.asc"),
@@ -311,13 +353,15 @@
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
         getJson("rpc/get_latest_aum_coverage").catch(()=>[]),
-        getJson("rpc/get_current_top100_aum_history").catch(()=>[])
+        getJson("rpc/get_current_top100_aum_history").catch(()=>[]),
+        getJson("rpc/get_current_top100_aum_trend").catch(()=>[]),
+        getJson("rpc/get_current_top100_aum_by_amc").catch(()=>[])
       ]);
       state.securities=securities.filter(s=>s.isin);state.securities.forEach(s=>state.securityByIsin.set(s.isin,s));
       state.latestOwnership=ownership;state.ownershipChanges=changes;
       state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
       state.navFiltered=state.navRows.slice();state.topFunds=funds;state.allTopFunds=funds;
-      renderStockDirectory();renderFunds(funds);renderFlows(flows);renderAumHistory(aumHistory,aumCoverage);
+      renderStockDirectory();renderFunds(funds);renderFlows(flows);renderAumHistory(aumHistory,aumCoverage);renderAumIntelligence(aumTrend,aumAmc);
       $("#dashboard-state").textContent="Loading latest ownership disclosures…";
       const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
       $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
