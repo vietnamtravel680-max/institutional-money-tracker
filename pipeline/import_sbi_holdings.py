@@ -160,6 +160,8 @@ def main():
     })
     if imported_schemes == 0:
         raise RuntimeError("No ranked SBI schemes matched. No holdings were imported.")
+    change_result = supabase.rpc("refresh_fund_holding_changes").execute()
+    print("HOLDING_CHANGES_REFRESHED:", change_result.data)
 
 if __name__ == "__main__":
     main()
