@@ -24,3 +24,5 @@ main{max-width:1500px;margin:auto;padding:0 clamp(16px,4.2vw,68px)}.hero{display
 
 .aum-share-cell{display:flex;align-items:center;gap:10px;min-width:140px}.aum-share-cell b{font-size:9px;color:var(--ink2);min-width:43px;text-align:right}.aum-share-track{height:7px;border-radius:8px;overflow:hidden;background:#edf2f8;flex:1;min-width:54px}.aum-share-track span{height:100%;display:block;border-radius:8px;background:linear-gradient(90deg,#3978d7,#159b82)}.aum-kpis{margin:0 0 13px}.aum-kpis .stock-kpi{border-top:3px solid #dce8fb}.aum-kpis .stock-kpi strong{font-size:clamp(17px,1.8vw,23px)}
 .fund-row{cursor:pointer}.fund-row td:nth-child(2){font-weight:700;color:var(--blue)}.fund-kpis{grid-template-columns:repeat(4,1fr)}.fund-kpis .stock-kpi{border-top:3px solid #dce8fb}
+
+@media(max-width:850px){.fund-kpis{grid-template-columns:repeat(2,1fr)}}
