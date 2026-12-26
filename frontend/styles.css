@@ -26,3 +26,53 @@ main{max-width:1500px;margin:auto;padding:0 clamp(16px,4.2vw,68px)}.hero{display
 .fund-row{cursor:pointer}.fund-row td:nth-child(2){font-weight:700;color:var(--blue)}.fund-kpis{grid-template-columns:repeat(4,1fr)}.fund-kpis .stock-kpi{border-top:3px solid #dce8fb}
 
 @media(max-width:850px){.fund-kpis{grid-template-columns:repeat(2,1fr)}}
+
+/* Research interface readability and chart treatment */
+body{font-size:15px;line-height:1.6}
+nav a{font-size:12px}
+.eyebrow{font-size:10px;letter-spacing:1.35px}
+.section-heading h2{font-size:clamp(26px,3vw,34px)}
+.section-intro{font-size:13px;line-height:1.7}
+.section-aside{font-size:11px}
+.kpi-label{font-size:12px}
+.kpi small{font-size:11px}
+.stock-kpi span{font-size:11px}
+.stock-kpi strong{font-size:clamp(21px,2vw,27px)}
+.stock-kpi small{font-size:10.5px;white-space:normal;line-height:1.4}
+.card-heading h3,.table-topline h3{font-size:16px}
+.card-heading p,.table-topline p{font-size:11px;line-height:1.5}
+.chart-legend{font-size:11px;gap:16px}
+.chart-foot{font-size:10px;line-height:1.5;color:#687990}
+svg .axis-text{font-size:12px}
+svg .bar-mark{opacity:.92;transition:opacity .15s}
+svg .bar-mark:hover{opacity:1}
+th{font-size:10px;padding:13px 14px;letter-spacing:.35px}
+td{font-size:12px;padding:13px 14px}
+.empty-cell{font-size:12px}
+.table-note,.section-footnote{font-size:10.5px;line-height:1.65}
+.method-card p,.explain-card p{font-size:11px;line-height:1.7}
+.investor-tabs{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0 14px;padding:11px 13px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.investor-tabs>span{font-size:11px;font-weight:800;color:var(--muted);margin-right:5px}
+.investor-tabs button{border:1px solid var(--line-2);background:#fff;color:var(--ink-2);border-radius:7px;padding:8px 12px;font:700 11px "DM Sans",sans-serif;cursor:pointer}
+.investor-tabs button.active{background:var(--blue-soft);border-color:#bfd5f5;color:var(--blue)}
+.shortcut-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.shortcut-card{display:flex;flex-direction:column;gap:8px;min-height:142px;padding:18px 19px;border-radius:14px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);text-decoration:none;color:var(--ink);transition:transform .15s,border-color .15s}
+.shortcut-card:hover{transform:translateY(-2px);border-color:#b9cfee}
+.shortcut-card span{font-size:9px;font-weight:800;letter-spacing:1.2px;color:var(--blue)}
+.shortcut-card b{font:800 17px Manrope,sans-serif}
+.shortcut-card small{font-size:11px;color:var(--muted);line-height:1.55}
+body[data-page="home"] main>section:not(#overview):not(.kpi-grid):not(#home-shortcuts),
+body[data-page="stocks"] main>section:not(#stock-lab),
+body[data-page="funds"] main>section:not(#rankings):not(#fund-lab):not(#funds),
+body[data-page="screeners"] main>section:not(#stock-screener),
+body[data-page="portfolios"] main>section:not(#portfolio),
+body[data-page="aum"] main>section:not(#aum-intelligence),
+body[data-page="flows"] main>section:not(#flows),
+body[data-page="methodology"] main>section:not(#methodology){display:none!important}
+body:not([data-page="home"]) .hero,body:not([data-page="home"]) .kpi-grid{display:none!important}
+body[data-page="home"] #home-shortcuts{padding-top:28px}
+body[data-page="stocks"] #stock-lab,body[data-page="funds"] #rankings,body[data-page="funds"] #fund-lab,body[data-page="funds"] #funds,
+body[data-page="screeners"] #stock-screener,body[data-page="portfolios"] #portfolio,body[data-page="aum"] #aum-intelligence,body[data-page="flows"] #flows,body[data-page="methodology"] #methodology{display:block}
+@media(max-width:1100px){.shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.investor-tabs{align-items:flex-start}.investor-tabs>span{width:100%}}
+@media(max-width:560px){.shortcut-grid{grid-template-columns:1fr}.shortcut-card{min-height:120px}.investor-tabs button{font-size:10px;padding:8px 9px}.section-intro{font-size:12px}td{font-size:11px;padding:11px 10px}th{font-size:9px;padding:11px 10px}}
