@@ -89,3 +89,13 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
   .topbar.menu-open nav a{padding:10px 9px;border-radius:7px;font-size:12px}
   .topbar.menu-open nav a:hover{background:var(--blueSoft)}
 }
+
+.compare-inputs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;margin:16px 0}
+.compare-inputs label{display:block;color:var(--muted);font-size:10px;font-weight:800;margin-bottom:6px}
+.compare-inputs input{height:40px;width:100%;min-width:0;border:1px solid var(--line-2);border-radius:8px;background:#fbfcfe;padding:0 10px;font:600 11px "DM Sans",sans-serif;color:var(--ink)}
+.stock-compare-card{margin-top:14px}
+.stock-compare-card svg{min-height:200px}
+.table-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.export-btn{font-size:10px;padding:8px 10px}
+@media(max-width:1100px){.compare-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}.compare-inputs .btn{justify-self:start}}
+@media(max-width:560px){.compare-inputs{grid-template-columns:1fr}.table-actions{width:100%;justify-content:space-between}}
