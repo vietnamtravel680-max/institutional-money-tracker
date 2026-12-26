@@ -194,6 +194,8 @@ def main():
     # A single database-side update refreshes the current AUM for matched schemes.
     refresh = client.rpc("refresh_latest_fund_aum").execute()
     print("Latest funds AUM refresh:", refresh.data)
+    metadata = client.rpc("refresh_fund_amc_metadata").execute()
+    print("Fund AMC/category metadata refresh:", metadata.data)
 
     print(
         f"Imported {len(rows)} AMFI scheme AUM rows for {period_label} "
