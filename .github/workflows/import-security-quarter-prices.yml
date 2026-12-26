@@ -2,7 +2,7 @@ name: Import quarter-end NSE prices for institutional position valuation
 on:
   workflow_dispatch:
   schedule:
-    - cron: "30 7 25 1,4,7,10 *"
+    - cron: "30 7 25 2,5,8,11 *"
   workflow_run:
     workflows:
       - Import quarterly stock-level FII DII ownership
