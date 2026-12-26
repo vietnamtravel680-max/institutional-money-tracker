@@ -146,8 +146,8 @@ try {
 
   // Confirm a stock inside a fund's holdings table also opens the stock research page.
   await openRoute("/funds/","funds","#fund-lab");
-  const firstFund=page.locator("#top-funds-body tr[data-fund-id]").first();
-  await firstFund.click();
+  const crossLinkFund=page.locator("#top-funds-body tr[data-fund-id]").first();
+  await crossLinkFund.click();
   await page.waitForFunction(()=>document.querySelectorAll("#fund-positions-body tr[data-isin]").length>0,
     undefined,{timeout:90000});
   await page.locator("#fund-positions-body tr[data-isin]").first().click();
