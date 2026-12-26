@@ -172,7 +172,7 @@ def main():
             existing_types[(row["issuer_isin"],row["quarter_end"])].add(row["investor_type"])
         if len(page)<1000: break
         offset+=1000
-    required_types=set(MEMBERS.values())
+    required_types={"FII","DII"}  # Mutual-fund facts can be absent for issuers with no disclosed MF holding.
     before=len(selected)
     selected=[x for x in selected if existing_types.get((x[3]["isin"],x[1]),set()) < required_types]
     print("BULK_API",source_url,"records",len(raw),"symbols_matched",len(by_symbol_date),
