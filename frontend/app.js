@@ -154,7 +154,7 @@
         cell(pct(item.fii_pct)),cell(pct(item.dii_pct)),cell(pct(item.mutual_fund_pct)),cell(item.quarter_end));
       ownershipBody.appendChild(tr);
     }
-    if (ownershipAsOf) ownershipAsOf.textContent="Latest disclosure: "+reportDate+" · "+items.length.toLocaleString("en-IN")+" issuers returned";
+    if (ownershipAsOf) ownershipAsOf.textContent="Latest disclosure: "+reportDate+" · showing top "+Math.min(items.length,50)+" of "+items.length+" issuers by FII ownership";
   }
 
   function renderOwnershipChanges(items) {
