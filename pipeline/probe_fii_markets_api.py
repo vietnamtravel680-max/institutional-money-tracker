@@ -1,6 +1,10 @@
 import requests,json
 BASE="https://fii.markets/api/v1"
 for path in [
+ "",
+ "/openapi.json",
+ "/docs",
+ "/datasets",
  "/market-fii-dii-flow?from=2026-12-24&to=2026-12-24",
  "/market-fii-dii-flow?limit=10",
  "/fii-dii?from=2026-12-24&to=2026-12-24",
