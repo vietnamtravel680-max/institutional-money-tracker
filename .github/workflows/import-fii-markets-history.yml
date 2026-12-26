@@ -1,0 +1,28 @@
+name: Backfill historical daily FII DII flows
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/import_fii_markets_history.py"
+      - ".github/workflows/import-fii-markets-history.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 14 * * 1-5"
+permissions:
+  contents: read
+concurrency:
+  group: historical-fii-dii-flows
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r pipeline/requirements.txt
+      - name: Backfill NSE category-wise historical FPI and DII flows
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/import_fii_markets_history.py
