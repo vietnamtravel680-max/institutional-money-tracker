@@ -288,7 +288,9 @@
   }
   function resolveStock(text) {
     const q=(text||"").trim().toLowerCase();if(!q)return null;
-    return state.securities.find(s=>(s.nse_symbol||"").toLowerCase()===q||s.isin.toLowerCase()===q)||
+    const symbolPart=q.split(" — ")[0].trim();
+    return state.securities.find(s=>(s.nse_symbol||"").toLowerCase()===symbolPart||s.isin.toLowerCase()===symbolPart)||
+      state.securities.find(s=>(s.nse_symbol||"").toLowerCase()===q||s.isin.toLowerCase()===q)||
       state.securities.find(s=>(s.security_name||"").toLowerCase()===q||(s.issuer_name||"").toLowerCase()===q)||
       state.securities.find(s=>(s.security_name||"").toLowerCase().includes(q)||(s.nse_symbol||"").toLowerCase().includes(q)||(s.issuer_name||"").toLowerCase().includes(q));
   }
