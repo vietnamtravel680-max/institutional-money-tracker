@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv, io, os, re, shutil, sqlite3, tempfile
 from collections import defaultdict
 from datetime import date
+from difflib import SequenceMatcher
 from urllib.parse import quote
 import requests, zstandard
 from supabase import create_client
@@ -20,7 +21,8 @@ PARSER="amc-all-source-linked-v1"
 
 def norm(s):
     s=(s or "").lower()
-    s=re.sub(r"\b(direct|regular|growth|option|plan|idcw|dividend|payout|reinvestment|bonus)\b"," ",s)
+    s=re.sub(r"\([^)]*\)"," ",s)
+    s=re.sub(r"\b(direct|regular|growth|option|plan|idcw|dividend|payout|reinvestment|bonus|and|formerly|erstwhile|the)\b"," ",s)
     return re.sub(r"[^a-z0-9]+","",s)
 
 def fetch_csv(session, tag, name):
@@ -62,31 +64,45 @@ def build_scheme_map(db, amfi_schemes, code_rows):
     ext=con.execute("SELECT scheme_id, amc, name FROM schemes").fetchall()
     con.close()
 
-    # Infer upstream AMC slug -> AMFI AMC ID by the overlap of printed scheme names.
+    # Infer upstream AMC slug -> AMFI AMC ID from exact scheme-name overlap.
     amfi_name_amcs=defaultdict(set)
     for r in amfi_schemes:
         n=norm(r.get("name"))
         if n: amfi_name_amcs[n].add(str(r.get("amc_id","")).strip())
     votes=defaultdict(lambda:defaultdict(int))
     for sid,slug,name in ext:
-        n=norm(name)
-        for amc_id in amfi_name_amcs.get(n,()):
+        for amc_id in amfi_name_amcs.get(norm(name),()):
             votes[slug][amc_id]+=1
     slug_to_amc={}
     for slug,counts in votes.items():
         ranked=sorted(counts.items(),key=lambda x:x[1],reverse=True)
-        if ranked and ranked[0][1]>=2 and (len(ranked)==1 or ranked[0][1]>=ranked[1][1]+2):
+        if ranked and ranked[0][1]>=1 and (len(ranked)==1 or ranked[0][1]>ranked[1][1]):
             slug_to_amc[slug]=ranked[0][0]
 
     ext_lookup=defaultdict(list)
-    for sid,slug,name in ext:
-        amc_id=slug_to_amc.get(slug)
-        if amc_id: ext_lookup[(amc_id,norm(name))].append(sid)
+    ext_by_amc=defaultdict(list)
     global_lookup=defaultdict(list)
     for sid,slug,name in ext:
-        global_lookup[norm(name)].append(sid)
+        n=norm(name)
+        global_lookup[n].append(sid)
+        amc_id=slug_to_amc.get(slug)
+        if amc_id:
+            ext_lookup[(amc_id,n)].append(sid)
+            ext_by_amc[amc_id].append((sid,n,name))
+    return code_to_mfids,meta,ext,ext_lookup,global_lookup,slug_to_amc,ext_by_amc
 
-    return code_to_mfids,meta,ext,ext_lookup,global_lookup,slug_to_amc
+def choose_candidate(con, candidates):
+    candidates=list(dict.fromkeys(candidates))
+    if len(candidates)<=1: return candidates[0] if candidates else None
+    marks=",".join("?" for _ in candidates)
+    stats=con.execute(
+        f"SELECT scheme_id,MAX(period),COUNT(*) FROM holdings WHERE scheme_id IN ({marks}) GROUP BY scheme_id",
+        candidates
+    ).fetchall()
+    stats_map={r[0]:(r[1] or "",r[2] or 0) for r in stats}
+    ranked=sorted(candidates,key=lambda sid:stats_map.get(sid,("",0)),reverse=True)
+    if not ranked: return None
+    return ranked[0]
 
 def main():
     sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
@@ -102,7 +118,7 @@ def main():
         db=os.path.join(td,"portfolio.db")
         print("DOWNLOADING_AND_DECOMPRESSING_SOURCE_DATABASE")
         download_database(session,url,db)
-        code_to_mfids,meta,ext,ext_lookup,global_lookup,slug_map=build_scheme_map(db,amfi_schemes,code_rows)
+        code_to_mfids,meta,ext,ext_lookup,global_lookup,slug_map,ext_by_amc=build_scheme_map(db,amfi_schemes,code_rows)
         con=sqlite3.connect(db)
         table_cols={r[1] for r in con.execute("PRAGMA table_info(holdings)").fetchall()}
         required={"scheme_id","period","as_on","name","isin","quantity","market_value_lakh","pct_nav"}
@@ -114,19 +130,38 @@ def main():
         unmatched=[]
         for fund in funds:
             candidates=[]
+            amc_ids=set()
+            expected_names=set()
             for mf_id in code_to_mfids.get(str(fund["scheme_code"]),()):
                 info=meta.get(mf_id)
                 if not info: continue
                 amc_id=str(info.get("amc_id","")).strip()
-                name=norm(info.get("name"))
-                ids=ext_lookup.get((amc_id,name),[])
-                if len(ids)==1: candidates.extend(ids)
+                if amc_id: amc_ids.add(amc_id)
+                if info.get("name"): expected_names.add(norm(info.get("name")))
+                if info.get("name"):
+                    candidates.extend(ext_lookup.get((amc_id,norm(info.get("name"))),[]))
             candidates=list(dict.fromkeys(candidates))
             if not candidates:
-                # Safe fallback only when the printed name identifies one upstream scheme globally.
-                candidates=global_lookup.get(norm(fund["scheme_name"]),[])
+                exact=global_lookup.get(norm(fund["scheme_name"]),[])
+                candidates.extend(exact)
             candidates=list(dict.fromkeys(candidates))
-            if len(candidates)==1: matched[fund["id"]]=(fund,candidates[0])
+            if not candidates:
+                # Conservative fuzzy match only inside the same AMFI AMC where possible.
+                fuzzy=[]
+                pools=[(amc_id,ext_by_amc.get(amc_id,[])) for amc_id in amc_ids] if amc_ids else []
+                if not pools:
+                    pools=[("",[(sid,n,name) for sid,slug,name in ext])]
+                for amc_id,pool in pools:
+                    for sid,n,name in pool:
+                        score=max([SequenceMatcher(None,expected,n).ratio() for expected in (expected_names or {norm(fund["scheme_name"])})] or [0])
+                        if score>=0.93: fuzzy.append((score,sid,name))
+                fuzzy.sort(reverse=True)
+                if fuzzy and (len(fuzzy)==1 or fuzzy[0][0]>=fuzzy[1][0]+0.04):
+                    candidates=[fuzzy[0][1]]
+                elif fuzzy:
+                    print("FUZZY_REVIEW",fund["scheme_name"],[(round(x[0],3),x[2]) for x in fuzzy[:3]])
+            chosen=choose_candidate(con,candidates)
+            if chosen is not None: matched[fund["id"]]=(fund,chosen)
             else: unmatched.append((fund["scheme_name"],fund["scheme_code"],len(candidates)))
         print("MATCHED_TOP100",len(matched),"UNMATCHED",len(unmatched),"AMC_SLUGS_MAPPED",len(slug_map))
         for x in unmatched: print("UNMATCHED_FUND",x)
