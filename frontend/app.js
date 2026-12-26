@@ -95,61 +95,39 @@
     if (rankingAsof) rankingAsof.textContent = items[0]?.ranking_date ? "Ranking date: " + items[0].ranking_date : "Ranking updated";
   }
 
-  function renderHoldings(holdings, fundRows, reportDate) {
+  function renderHoldings(items, reportDate) {
     if (!holdingsBody) return;
     holdingsBody.replaceChildren();
-    const fundNames = new Map(fundRows.map(f => [f.id, f.scheme_name]));
-    const grouped = new Map();
-    for (const item of holdings) {
-      if (!item.isin || !item.isin.startsWith("INE")) continue;
-      const key = item.isin;
-      if (!grouped.has(key)) grouped.set(key, {isin:key, name:item.security_name_raw, value:0, funds:new Set()});
-      const g = grouped.get(key);
-      g.value += Number(item.market_value_inr || 0);
-      g.funds.add(fundNames.get(item.fund_id) || "tracked fund");
-    }
-    const items = [...grouped.values()].sort((x,y) => y.value-x.value).slice(0,25);
-    if (!items.length) {
-      const tr=document.createElement("tr"); const td=cell("No listed-equity holdings found for this report."); td.colSpan=4; td.className="empty"; tr.appendChild(td); holdingsBody.appendChild(tr);
+    const rows = items.slice(0,25);
+    if (!rows.length) {
+      const tr=document.createElement("tr"); const td=cell("No listed-equity holdings found for this report.");
+      td.colSpan=4; td.className="empty"; tr.appendChild(td); holdingsBody.appendChild(tr);
     } else {
-      for (const item of items) {
+      for (const item of rows) {
         const tr=document.createElement("tr");
-        tr.append(cell(item.name),cell(item.funds.size),cell((item.value/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})),cell([...item.funds].sort().join(", ")));
+        const names=Array.isArray(item.fund_names)?item.fund_names:[];
+        tr.append(cell(item.security_name),cell(item.fund_count),
+          cell((Number(item.market_value_inr||0)/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})),
+          cell(names.join(", ")));
         holdingsBody.appendChild(tr);
       }
     }
     if (holdingsAsof) holdingsAsof.textContent = reportDate ? "Portfolio date: " + reportDate : "No portfolio snapshot yet";
   }
 
-  function renderChanges(changes, fundRows, reportDate) {
+  function renderChanges(items, reportDate) {
     if (!changesBody) return;
     changesBody.replaceChildren();
-    const fundNames = new Map(fundRows.map(f => [f.id, f.scheme_name]));
-    const grouped = new Map();
-    for (const item of changes) {
-      if (!item.isin) continue;
-      if (!grouped.has(item.isin)) grouped.set(item.isin, {
-        isin:item.isin, name:item.security_name, increased:new Set(), reduced:new Set(),
-        newEntries:new Set(), exits:new Set(), netQty:0, netValue:0
-      });
-      const g = grouped.get(item.isin);
-      const fund = fundNames.get(item.fund_id) || "tracked fund";
-      if (item.change_type === "INCREASED" || item.change_type === "NEW_ENTRY") g.increased.add(fund);
-      if (item.change_type === "REDUCED" || item.change_type === "EXIT") g.reduced.add(fund);
-      if (item.change_type === "NEW_ENTRY") g.newEntries.add(fund);
-      if (item.change_type === "EXIT") g.exits.add(fund);
-      g.netQty += Number(item.quantity_change || 0);
-      g.netValue += Number(item.value_change_inr || 0);
-    }
-    const items = [...grouped.values()].filter(x => x.netQty !== 0).sort((x,y) => y.netQty-x.netQty).slice(0,20);
-    if (!items.length) {
-      const tr=document.createElement("tr"); const td=cell("No monthly change data available yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); changesBody.appendChild(tr);
+    const rows=items.filter(x=>Number(x.net_quantity||0)!==0).slice(0,20);
+    if (!rows.length) {
+      const tr=document.createElement("tr"); const td=cell("No monthly change data available yet.");
+      td.colSpan=5; td.className="empty"; tr.appendChild(td); changesBody.appendChild(tr);
     } else {
-      for (const item of items) {
+      for (const item of rows) {
         const tr=document.createElement("tr");
-        tr.append(cell(item.name),cell(item.increased.size),cell(item.reduced.size),
-          cell(item.netQty.toLocaleString("en-IN",{maximumFractionDigits:0})),
-          cell((item.netValue/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})));
+        tr.append(cell(item.security_name),cell(item.increased_funds),cell(item.reduced_funds),
+          cell(Number(item.net_quantity).toLocaleString("en-IN",{maximumFractionDigits:0})),
+          cell((Number(item.net_value_inr||0)/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})));
         changesBody.appendChild(tr);
       }
     }
@@ -281,13 +259,11 @@
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
         getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc")
       ]);
-      const portfolioFunds = funds.map(f => ({id:f.id,scheme_name:f.scheme_name}));
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
       if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
       renderTopFunds(topFunds);
-      const currentTopFundIds = new Set(topFunds.map(f => f.id));
       let holdingsFundCount = 0;
       let holdingsReportDate = null;
       let changesFundCount = 0;
@@ -299,23 +275,25 @@
       renderFlows(flowRows);
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
-        const [portfolioRows] = await Promise.all([
-          getAll("portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct,report_month&report_month=eq." + reportDate)
+        const [portfolioRows, coverageRows] = await Promise.all([
+          getJson("rpc/get_top100_holdings_summary?p_report_month=" + reportDate),
+          getJson("rpc/get_top100_holdings_coverage?p_report_month=" + reportDate)
         ]);
         holdingsReportDate = reportDate;
-        const currentPortfolioRows = portfolioRows.filter(x => currentTopFundIds.has(x.fund_id));
-        holdingsFundCount = new Set(currentPortfolioRows.map(x => x.fund_id)).size;
-        renderHoldings(currentPortfolioRows, portfolioFunds, reportDate);
+        holdingsFundCount = Number(coverageRows[0]?.fund_count || 0);
+        renderHoldings(portfolioRows, reportDate);
       } else {
         renderHoldings([], portfolioFunds, null);
       }
       if (Array.isArray(latestChange) && latestChange.length) {
         const changeDate = latestChange[0].report_month;
-        const changeRows = await getAll("fund_holding_changes?select=fund_id,isin,security_name,quantity_change,value_change_inr,change_type,report_month&report_month=eq." + changeDate);
+        const [changeRows, coverageRows] = await Promise.all([
+          getJson("rpc/get_top100_changes_summary?p_report_month=" + changeDate),
+          getJson("rpc/get_top100_changes_coverage?p_report_month=" + changeDate)
+        ]);
         changesReportDate = changeDate;
-        const currentChangeRows = changeRows.filter(x => currentTopFundIds.has(x.fund_id));
-        changesFundCount = new Set(currentChangeRows.map(x => x.fund_id)).size;
-        renderChanges(currentChangeRows, portfolioFunds, changeDate);
+        changesFundCount = Number(coverageRows[0]?.fund_count || 0);
+        renderChanges(changeRows, changeDate);
       } else {
         renderChanges([], portfolioFunds, null);
       }
