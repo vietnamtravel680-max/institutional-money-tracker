@@ -1,0 +1,19 @@
+name: Probe public FII Markets historical API
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/probe_fii_markets_api.py"
+      - ".github/workflows/probe-fii-markets-api.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install requests
+      - run: python pipeline/probe_fii_markets_api.py
