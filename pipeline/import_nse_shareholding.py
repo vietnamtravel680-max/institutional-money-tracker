@@ -36,7 +36,7 @@ def parse_xbrl(xml_bytes, filing_date=None):
         members=[(m.text or "").split(":")[-1] for m in ctx.iter(NS_DIM+"explicitMember")]
         period_end=None
         for child in ctx.iter():
-            if local(child.tag)=="endDate" and child.text:
+            if local(child.tag) in {"endDate","instant"} and child.text:
                 try: period_end=dateparser.parse(child.text).date().isoformat()
                 except Exception: pass
         if cid: contexts[cid]=(members,period_end)
