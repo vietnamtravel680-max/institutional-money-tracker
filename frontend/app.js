@@ -137,12 +137,13 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs, topFunds, aumCoverage, rankedCoverage] = await Promise.all([
+      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport] = await Promise.all([
         getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
         getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
         getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
-        getAll("funds?select=scheme_code&ranking_date=not.is.null")
+        getAll("funds?select=scheme_code&ranking_date=not.is.null"),
+        getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
