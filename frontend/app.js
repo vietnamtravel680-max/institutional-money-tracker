@@ -340,7 +340,6 @@
         $("#fund-nav-note").textContent="No NAV observations were returned for this scheme.";
       }
       const latestNav=navRows[navRows.length-1];
-      const navOneYear=latestNav&&navRows.find(x=>x.nav_date<=new Date(new Date(latestNav.nav_date+"T00:00:00").setFullYear(new Date(latestNav.nav_date+"T00:00:00").getFullYear()-1)).toISOString().slice(0,10));
       $("#fund-current-aum").textContent=fund.latest_aum_inr==null?"—":moneyCr(fund.latest_aum_inr)+" Cr";
       $("#fund-return-1y").textContent=pct(fund.return_1y_pct);
       $("#fund-return-3y").textContent=pct(fund.return_3y_cagr_pct);
