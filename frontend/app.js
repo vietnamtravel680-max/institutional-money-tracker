@@ -243,6 +243,7 @@
   async function loadStock(isin) {
     const security=state.securities.find(s=>s.isin===isin);if(!security)return;
     state.selectedStock=security;
+    if($("#compare-stock-a"))$("#compare-stock-a").value=(security.nse_symbol?security.nse_symbol+" — ":"")+(security.security_name||security.issuer_name||security.isin);
     $("#selected-stock-name").textContent=security.security_name||"Loading stock…";
     $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
     $("#selected-stock-meta").textContent="Loading published disclosures and fund portfolios…";
