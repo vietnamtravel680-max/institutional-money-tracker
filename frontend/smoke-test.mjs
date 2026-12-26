@@ -16,7 +16,7 @@ page.on("response", response => {
 });
 
 try {
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.goto(url + (url.includes("?") ? "&" : "?") + "cacheBust=" + Date.now(), { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForFunction(() => {
     const top = document.querySelector("#ranked-fund-metric")?.textContent?.trim();
     const schemes = document.querySelector("#live-scheme-total")?.textContent?.trim();
