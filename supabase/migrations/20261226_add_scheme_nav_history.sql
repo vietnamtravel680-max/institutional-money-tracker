@@ -3,6 +3,8 @@ create table if not exists public.scheme_nav_history (
   scheme_code text not null,
   nav_date date not null,
   nav numeric not null,
+  plan text,
+  option text,
   isin_growth text,
   isin_reinvestment text,
   source_url text not null,
