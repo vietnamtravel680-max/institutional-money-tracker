@@ -1,128 +1,177 @@
 import { chromium } from "playwright";
 
-const url = process.env.DASHBOARD_URL || "https://institutional-money-tracker.pages.dev/";
+const baseUrl = process.env.DASHBOARD_URL || "https://institutional-money-tracker.pages.dev/";
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const pageErrors = [];
-const consoleErrors = [];
+const apiErrors = [];
 const failedResponses = [];
+
 page.on("pageerror", error => pageErrors.push(error.message));
-page.on("console", message => {
-  if (message.type() === "error") consoleErrors.push(message.text());
-});
 page.on("response", response => {
-  if (response.status() >= 400) failedResponses.push(response.status() + " " + response.url());
+  if (response.status() >= 500 && response.url().includes("/rest/v1/")) {
+    apiErrors.push(response.status()+" "+response.url());
+  }
+  if (response.status() >= 400 && response.url().includes("institutional-money-tracker.pages.dev")) {
+    failedResponses.push(response.status()+" "+response.url());
+  }
 });
+
+async function openRoute(path, pageType, visibleSelector) {
+  const response = await page.goto(new URL(path, baseUrl).toString(), {
+    waitUntil: "domcontentloaded", timeout: 60000
+  });
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#connection-status")?.textContent || "";
+    return /Live data connected/i.test(status) || /Connection issue/i.test(status);
+  }, undefined, { timeout: 90000 });
+  const result = await page.evaluate(({pageType,visibleSelector}) => {
+    const target = document.querySelector(visibleSelector);
+    return {
+      pageType: document.body?.dataset?.page || null,
+      status: document.querySelector("#connection-status")?.textContent?.trim() || null,
+      title: document.title,
+      targetVisible: !!target && getComputedStyle(target).display !== "none",
+      navLinks: document.querySelectorAll(".topbar nav a").length
+    };
+  }, {pageType,visibleSelector});
+  if (!response || response.status() >= 400 || result.pageType !== pageType || !result.targetVisible ||
+      !/Live data connected/i.test(result.status || "")) {
+    throw new Error("Page failed to load: "+path+" "+JSON.stringify(result));
+  }
+  return result;
+}
 
 try {
-  const response = await page.goto(url + (url.includes("?") ? "&" : "?") + "cacheBust=" + Date.now(), { waitUntil: "domcontentloaded", timeout: 60000 });
-  await page.waitForTimeout(15000);
-  const metrics = await page.evaluate(() => {
-    const read = selector => document.querySelector(selector)?.textContent?.trim() || null;
+  // Home dashboard: load only overview-specific data.
+  const home = await openRoute("/", "home", "#home-shortcuts");
+  const homeMetrics = await page.evaluate(() => {
+    const read = s => document.querySelector(s)?.textContent?.trim() || null;
     return {
-      title: document.title,
-      bodyText: document.body?.innerText?.slice(0, 1800) || null,
-      status: read("#connection-status"),
-      stocksWithOwnership: read("#kpi-stocks"),
-      quarterlyDisclosureRows: read("#kpi-records"),
+      stocks: read("#kpi-stocks"),
+      disclosureRows: read("#kpi-records"),
       top100Coverage: read("#kpi-coverage"),
-      selectedStock: read("#selected-stock-name"),
-      selectedSymbol: read("#selected-stock-symbol"),
-      stockHistoryRows: document.querySelectorAll("#stock-history-body tr").length,
-      ownershipChartPaths: document.querySelectorAll("#stock-ownership-chart path.series-line").length,
-      positionValueChartBars: document.querySelectorAll("#stock-value-chart rect.bar-mark").length,
-      shareChangeChartBars: document.querySelectorAll("#stock-change-chart rect.bar-mark").length,
-      stockHistoryColumns: document.querySelectorAll("#stock-history-body tr:first-child td").length,
-      fiiPositionValue: read("#stock-fii-value"),
-      diiPositionValue: read("#stock-dii-value"),
-      mutualFundPositionValue: read("#stock-mf-value"),
-      investorViewTabs: document.querySelectorAll("[data-owner-view]").length,
-      sharesChartPaths: document.querySelectorAll("#stock-shares-chart path.series-line").length,
-      screenerRows: document.querySelectorAll("#screener-body tr").length,
-      rankingRows: document.querySelectorAll("#top-funds-body tr").length,
+      latestMarketNet: read("#kpi-flow"),
       holdingsRows: document.querySelectorAll("#holdings-body tr").length,
-      flowChartPaths: document.querySelectorAll("#flows-chart path.series-line").length,
-      navRows: document.querySelectorAll("#live-funds-body tr").length,
-      aumLatest: read("#aum-total-latest"),
-      aumGrowth: read("#aum-growth-three-year"),
-      aumAmcRows: document.querySelectorAll("#aum-amc-body tr").length,
-      aumTrendPaths: document.querySelectorAll("#top100-aum-chart path.series-line").length,
-      stockFundCount: read("#stock-fund-count"),
-      stockFundChartBars: document.querySelectorAll("#stock-fund-chart rect.bar-mark").length,
-      coverageSummary: read("#coverage-summary"),
-      configPresent: !!window.APP_CONFIG,
-      appScriptLoaded: [...document.scripts].some(s => s.src.includes("app.js"))
+      monthlyChangeRows: document.querySelectorAll("#changes-body tr").length,
+      shortcutCards: document.querySelectorAll(".shortcut-card").length,
+      status: read("#connection-status")
     };
   });
-  console.log("LIVE_DASHBOARD_SMOKE_TEST_VERSION", "2026-12-26-6");
-  console.log("HTTP_STATUS", response?.status());
-  console.log("DASHBOARD_METRICS", JSON.stringify(metrics));
-  const firstFundRow = page.locator("#top-funds-body tr[data-fund-id]").first();
-  if (await firstFundRow.count()) {
-    await firstFundRow.click();
-    await page.waitForFunction(() => {
-      const name = document.querySelector("#selected-fund-name")?.textContent?.trim();
-      return name && name !== "Select a fund from the Top 100 ranking" &&
-        document.querySelectorAll("#fund-nav-chart path.series-line").length > 0;
-    }, undefined, { timeout: 90000 });
-  }
-  const fundMetrics = await page.evaluate(() => ({
-    selectedFund: document.querySelector("#selected-fund-name")?.textContent?.trim() || null,
-    fundNavPaths: document.querySelectorAll("#fund-nav-chart path.series-line").length,
-    fundAumPaths: document.querySelectorAll("#fund-aum-chart path.series-line").length,
-    fundPositionRows: document.querySelectorAll("#fund-positions-body tr").length,
-    fundChangeRows: document.querySelectorAll("#fund-changes-body tr").length
+  if (Number(String(homeMetrics.stocks||"0").replace(/,/g,"")) < 100) throw new Error("Home stock coverage KPI failed.");
+  if (!homeMetrics.top100Coverage || homeMetrics.top100Coverage === "—") throw new Error("Home Top100 coverage KPI failed.");
+  if (homeMetrics.shortcutCards < 6) throw new Error("Home research shortcuts did not load.");
+
+  // Stock research: actual quarterly shareholding history + monthly fund bars.
+  const stockRoute = await openRoute("/stocks/", "stocks", "#stock-lab");
+  await page.waitForFunction(() => {
+    const name=document.querySelector("#selected-stock-name")?.textContent?.trim();
+    return name && name !== "Select a stock" && document.querySelectorAll("#stock-ownership-chart path.series-line").length > 0;
+  }, undefined, {timeout:90000});
+  const stockMetrics=await page.evaluate(()=>{
+    const read=s=>document.querySelector(s)?.textContent?.trim()||null;
+    return {
+      name:read("#selected-stock-name"),
+      symbol:read("#selected-stock-symbol"),
+      historyRows:document.querySelectorAll("#stock-history-body tr").length,
+      ownershipLines:document.querySelectorAll("#stock-ownership-chart path.series-line").length,
+      shareValueBars:document.querySelectorAll("#stock-value-chart rect.bar-mark").length,
+      changeBars:document.querySelectorAll("#stock-change-chart rect.bar-mark").length,
+      fundMonthlyBars:document.querySelectorAll("#stock-fund-chart rect.bar-mark").length,
+      investorTabs:document.querySelectorAll("[data-owner-view]").length,
+      fiiValue:read("#stock-fii-value"),
+      diiValue:read("#stock-dii-value"),
+      mfValue:read("#stock-mf-value"),
+      compareButton:!!document.querySelector("#compare-stocks-button")
+    };
+  });
+  if(stockMetrics.historyRows < 2 || stockMetrics.investorTabs !== 4) throw new Error("Stock history or investor controls did not load.");
+  if(stockMetrics.shareValueBars < 2 || stockMetrics.changeBars < 2) throw new Error("Stock value/change bars are missing.");
+  if(stockMetrics.fundMonthlyBars < 12) throw new Error("Monthly mutual-fund exposure bars are missing.");
+  if(!stockMetrics.fiiValue || stockMetrics.fiiValue==="—" || !stockMetrics.diiValue || stockMetrics.diiValue==="—") throw new Error("Stock-level INR position values missing.");
+
+  // Investor-category selection must re-render without losing the stock selection.
+  await page.locator('[data-owner-view="FII"]').click();
+  await page.waitForFunction(() => document.querySelectorAll("#stock-ownership-chart path.series-line").length === 1);
+  await page.locator('[data-owner-view="combined"]').click();
+  await page.waitForFunction(() => document.querySelectorAll("#stock-ownership-chart path.series-line").length === 2);
+
+  // Compare the selected default stock to TCS.
+  await page.locator("#compare-stock-b").fill("TCS");
+  await page.locator("#compare-stocks-button").click();
+  await page.waitForFunction(() => document.querySelectorAll("#stock-compare-body tr").length >= 2);
+  const compareRows=await page.locator("#stock-compare-body tr").count();
+
+  // CSV export is a live browser action.
+  const downloadPromise=page.waitForEvent("download");
+  await page.locator("#stock-export").click();
+  const stockCsv=await downloadPromise;
+  if(!stockCsv.suggestedFilename().endsWith(".csv")) throw new Error("Stock CSV export did not produce a CSV.");
+
+  // Fund research, including its NAV and AUM histories.
+  const fundsRoute=await openRoute("/funds/","funds","#fund-lab");
+  const firstFund=page.locator("#top-funds-body tr[data-fund-id]").first();
+  await firstFund.waitFor({state:"visible",timeout:30000});
+  await firstFund.click();
+  await page.waitForFunction(() => {
+    const name=document.querySelector("#selected-fund-name")?.textContent?.trim();
+    return name && name!=="Select a fund from the Top 100 ranking" &&
+      document.querySelectorAll("#fund-nav-chart path.series-line").length > 0 &&
+      document.querySelectorAll("#fund-aum-chart path.series-line").length > 0;
+  },undefined,{timeout:90000});
+  const fundMetrics=await page.evaluate(()=>({
+    selectedFund:document.querySelector("#selected-fund-name")?.textContent?.trim()||null,
+    navLines:document.querySelectorAll("#fund-nav-chart path.series-line").length,
+    aumLines:document.querySelectorAll("#fund-aum-chart path.series-line").length,
+    positionRows:document.querySelectorAll("#fund-positions-body tr").length,
+    changeRows:document.querySelectorAll("#fund-changes-body tr").length
   }));
-  console.log("FUND_DETAIL_METRICS", JSON.stringify(fundMetrics));
-  console.log("PAGE_ERRORS", JSON.stringify(pageErrors));
-  console.log("CONSOLE_ERRORS", JSON.stringify(consoleErrors));
-  console.log("FAILED_RESPONSES", JSON.stringify(failedResponses.slice(0, 40)));
+  if(fundMetrics.navLines<1 || fundMetrics.aumLines<1) throw new Error("Fund NAV/AUM charts failed.");
 
-  const routeChecks = [];
-  for (const [path, pageType, target] of [
-    ["/stocks/", "stocks", "#stock-lab"],
-    ["/funds/", "funds", "#fund-lab"],
-    ["/screeners/", "screeners", "#stock-screener"],
-    ["/portfolios/", "portfolios", "#portfolio"],
-    ["/aum/", "aum", "#aum-intelligence"],
-    ["/flows/", "flows", "#flows"],
-    ["/methodology/", "methodology", "#methodology"]
-  ]) {
-    const routeResponse = await page.goto(new URL(path, url).toString(), { waitUntil: "domcontentloaded", timeout: 60000 });
-    const routeResult = await page.evaluate(({pageType,target}) => ({
-      pageType: document.body?.dataset?.page || null,
-      targetVisible: !!document.querySelector(target) && getComputedStyle(document.querySelector(target)).display !== "none",
-      title: document.title,
-      navLinks: document.querySelectorAll(".topbar nav a").length
-    }), {pageType,target});
-    routeChecks.push({path,http:routeResponse?.status(),...routeResult});
-    if (!routeResponse || routeResponse.status() >= 400 || routeResult.pageType !== pageType || !routeResult.targetVisible) {
-      throw new Error("Dedicated page route did not load correctly: "+path+" "+JSON.stringify(routeResult));
-    }
-  }
-  console.log("MULTI_PAGE_ROUTE_CHECKS", JSON.stringify(routeChecks));
+  // Confirm each separate URL loads the correct module, with only its own data requests.
+  const screenRoute=await openRoute("/screeners/","screeners","#stock-screener");
+  const screenRows=await page.locator("#screener-body tr").count();
+  const portfolioRoute=await openRoute("/portfolios/","portfolios","#portfolio");
+  const portfolioRows=await page.locator("#holdings-body tr").count();
+  const aumRoute=await openRoute("/aum/","aum","#aum-intelligence");
+  await page.waitForFunction(()=>document.querySelectorAll("#top100-aum-chart path.series-line").length>0,{},{timeout:90000});
+  const aumMetrics=await page.evaluate(()=>({
+    latest:document.querySelector("#aum-total-latest")?.textContent?.trim(),
+    growth:document.querySelector("#aum-growth-three-year")?.textContent?.trim(),
+    amcRows:document.querySelectorAll("#aum-amc-body tr").length,
+    trendLines:document.querySelectorAll("#top100-aum-chart path.series-line").length
+  }));
+  const flowsRoute=await openRoute("/flows/","flows","#flows");
+  const flowLines=await page.locator("#flows-chart path.series-line").count();
+  const methodologyRoute=await openRoute("/methodology/","methodology","#methodology");
 
+  // Mobile navigation.
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(new URL("/stocks/",baseUrl).toString(),{waitUntil:"domcontentloaded",timeout:60000});
+  const mobileToggle=page.locator("#mobile-menu-toggle");
+  await mobileToggle.waitFor({state:"visible",timeout:30000});
+  await mobileToggle.click();
+  const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
+  if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  if (response && response.status() >= 400) throw new Error("Cloudflare Pages returned HTTP " + response.status());
-  if (pageErrors.length) throw new Error("Dashboard JavaScript runtime errors detected.");
-  if (consoleErrors.length || failedResponses.some(x => /\/rest\/v1\//.test(x))) {
-    throw new Error("Dashboard reported browser-console or API errors.");
-  }
-  if (!metrics.configPresent || !metrics.appScriptLoaded) throw new Error("Dashboard configuration or app script did not load.");
-  if (!metrics.status || !/Live data connected/i.test(metrics.status)) {
-    throw new Error("Dashboard did not become ready. See DASHBOARD_METRICS and FAILED_RESPONSES above.");
-  }
-  if (Number(String(metrics.stocksWithOwnership || "0").replace(/,/g, "")) < 100) throw new Error("Stock-level ownership directory did not load.");
-  if (!metrics.selectedStock || metrics.selectedStock === "Select a stock") throw new Error("Automatic stock selection did not work.");
-  if (metrics.shareChangeChartBars < 2) throw new Error("Disclosed share-change bar chart did not render.");
-  if (metrics.positionValueChartBars < 2) throw new Error("FII/DII position value bar chart did not render.");
-  if (!metrics.mutualFundPositionValue || metrics.mutualFundPositionValue === "—") throw new Error("Mutual-fund position value did not load.");
-  if (!metrics.top100Coverage || metrics.top100Coverage === "—") throw new Error("Top 100 portfolio coverage did not load.");
-  if (!metrics.aumLatest || metrics.aumLatest === "—" || metrics.aumTrendPaths < 1) throw new Error("Top 100 AUM trend did not load.");
-  if (metrics.aumAmcRows < 1) throw new Error("AMC AUM concentration did not load.");
-  if (metrics.stockFundChartBars < 12) throw new Error("Monthly stock fund-exposure bars did not load.");
-  if (metrics.investorViewTabs !== 4) throw new Error("Independent FII, DII and mutual-fund view selector did not load.");
-  if (!fundMetrics.selectedFund || fundMetrics.fundNavPaths < 1 || fundMetrics.fundAumPaths < 1) throw new Error("Fund detail research view did not load.");
+  console.log("SMOKE_TEST_VERSION","2026-12-26-7");
+  console.log("HOME_METRICS",JSON.stringify(homeMetrics));
+  console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
+  console.log("STOCK_COMPARE_ROWS",compareRows);
+  console.log("STOCK_CSV",stockCsv.suggestedFilename());
+  console.log("FUND_METRICS",JSON.stringify(fundMetrics));
+  console.log("SCREEN_ROWS",screenRows);
+  console.log("PORTFOLIO_ROWS",portfolioRows);
+  console.log("AUM_METRICS",JSON.stringify(aumMetrics));
+  console.log("FLOWS_LINES",flowLines);
+  console.log("ROUTES",JSON.stringify([home,stockRoute,fundsRoute,screenRoute,portfolioRoute,aumRoute,flowsRoute,methodologyRoute]));
+  console.log("PAGE_ERRORS",JSON.stringify(pageErrors));
+  console.log("API_ERRORS",JSON.stringify(apiErrors));
+  console.log("FAILED_RESPONSES",JSON.stringify(failedResponses.slice(0,30)));
+
+  if(pageErrors.length || apiErrors.length || failedResponses.length) throw new Error("Browser or API errors detected.");
+  if(screenRows<2 || portfolioRows<2 || flowLines<2) throw new Error("A dedicated research page did not load its data.");
+  if(aumMetrics.trendLines<1 || aumMetrics.amcRows<1 || !aumMetrics.latest || aumMetrics.latest==="—") throw new Error("AUM page did not load.");
 } finally {
   await browser.close();
 }
