@@ -1,0 +1,25 @@
+name: Probe SBI monthly portfolio workbook
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/probe_sbi_portfolio.py"
+      - ".github/workflows/probe-sbi-portfolio.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install workbook reader
+        run: pip install requests openpyxl
+      - name: Inspect official SBI workbook (read-only)
+        run: python pipeline/probe_sbi_portfolio.py
