@@ -165,8 +165,8 @@
       byDate.get(row.flow_date)[row.investor_type] = Number(row.net_value_inr_cr || 0);
     }
     if (flowMetric) flowMetric.textContent = dates.length ? dates[dates.length - 1] : "—";
-    if (flowDateLabel) flowDateLabel.textContent = dates.length + " daily observations";
-    if (flowAsOf) flowAsOf.textContent = dates.length ? "Latest: " + dates[dates.length - 1] + " · " + dates.length + " sessions" : "No flow records yet";
+    if (flowDateLabel) flowDateLabel.textContent = dates.length + " daily observation" + (dates.length === 1 ? "" : "s");
+    if (flowAsOf) flowAsOf.textContent = dates.length ? "Latest available session: " + dates[dates.length - 1] + " · " + dates.length + " sessions" : "No flow records yet";
     if (flowBody) {
       flowBody.replaceChildren();
       const latestRows = combined.filter(x => x.flow_date === (dates[dates.length - 1] || "")).sort((a,b) => a.investor_type.localeCompare(b.investor_type));
@@ -305,7 +305,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). Official NSE provisional FII/DII cash-market flows are also connected; the chart shows combined NSE+BSE+MSEI totals. The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are loaded for 20 ranked schemes across SBI, HDFC and ICICI Prudential. SBI and HDFC have January–November 2026 history and month-on-month comparisons; ICICI Prudential's November snapshot is loaded, with earlier months still being added.";
+      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM contains 8,583 scheme-period records across 8,542 schemes (latest report: 30 Sep 2026). Official NSE provisional FII/DII cash-market flows are also connected; the chart shows combined NSE+BSE+MSEI totals. The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are loaded for 20 ranked schemes across SBI, HDFC and ICICI Prudential. SBI and HDFC have January–November 2026 history and month-on-month comparisons; ICICI Prudential's November snapshot is loaded, with earlier months still being added.";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
