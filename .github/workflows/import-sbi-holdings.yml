@@ -1,0 +1,28 @@
+name: Import SBI monthly holdings
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/import_sbi_holdings.py"
+      - ".github/workflows/import-sbi-holdings.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r pipeline/requirements.txt openpyxl
+      - name: Import official SBI monthly holdings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/import_sbi_holdings.py
