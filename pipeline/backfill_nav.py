@@ -93,6 +93,10 @@ def main():
     except ValueError:
         start_date = end_date.replace(year=start_year, month=start_month, day=28)
 
+    # Include a small buffer before the 36-month cutoff so the nearest available
+    # trading-day NAV is present for trailing 3-year return calculations.
+    start_date -= timedelta(days=7)
+
     client = create_client(supabase_url, supabase_key)
     session = requests.Session()
     session.headers.update({"User-Agent": "InstitutionalMoneyTracker/1.0"})
