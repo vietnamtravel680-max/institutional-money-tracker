@@ -108,6 +108,31 @@ def main():
     sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     funds=sb.rpc("get_holdings_import_funds").execute().data or []
     if len(funds)<90: raise RuntimeError(f"Expected a dynamic Top 100, found only {len(funds)}. Refusing portfolio import.")
+
+    # Avoid downloading the large upstream database on every daily run.
+    # Re-run only when the current Top100 has a gap in the newest available month.
+    latest_rows=sb.table("portfolio_snapshots").select("report_month").order(
+        "report_month",desc=True
+    ).limit(1).execute().data or []
+    if latest_rows:
+        latest_month=latest_rows[0]["report_month"]
+        covered=set()
+        offset=0
+        while True:
+            page=sb.table("portfolio_snapshots").select("fund_id").eq(
+                "report_month",latest_month
+            ).range(offset,offset+999).execute().data or []
+            covered.update(x["fund_id"] for x in page)
+            if len(page)<1000: break
+            offset+=1000
+        missing=[x for x in funds if x["id"] not in covered]
+        print("LATEST_MONTH_COVERAGE",latest_month,
+              "covered_current_top100",len(funds)-len(missing),
+              "missing_current_top100",len(missing))
+        if not missing:
+            print("SKIP_IMPORT: all current Top100 funds already have the latest available monthly portfolio.")
+            return
+
     session=requests.Session()
     tag,url,size,release_url=latest_release(session)
     print("UPSTREAM_RELEASE",tag,"COMPRESSED_BYTES",size,"URL",release_url)
