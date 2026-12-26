@@ -299,13 +299,18 @@
       renderOwnership(ownershipRows);
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
-        const [portfolioRows, coverageRows] = await Promise.all([
+        const [portfolioRows, coverageRows, missingFunds] = await Promise.all([
           getJson("rpc/get_top100_holdings_summary?p_report_month=" + reportDate),
-          getJson("rpc/get_top100_holdings_coverage?p_report_month=" + reportDate)
+          getJson("rpc/get_top100_holdings_coverage?p_report_month=" + reportDate),
+          getJson("rpc/get_top100_funds_missing_holdings?p_report_month=" + reportDate)
         ]);
         holdingsReportDate = reportDate;
         holdingsFundCount = Number(coverageRows[0]?.fund_count || 0);
         renderHoldings(portfolioRows, reportDate);
+        if (holdingsDesc) {
+          const missingNames = missingFunds.map(x => x.scheme_name);
+          holdingsDesc.textContent = "The latest " + reportDate + " disclosure covers " + holdingsFundCount + " of " + topFunds.length + " current Top 100 funds." + (missingNames.length ? " Still missing: " + missingNames.join("; ") + "." : " All current Top 100 funds are covered.") + " Combined values are not trade-flow measures."; 
+        }
       } else {
         renderHoldings([], null);
       }
