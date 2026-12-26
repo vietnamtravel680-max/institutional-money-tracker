@@ -71,6 +71,8 @@ def main():
     print("BACKFILL_RESULT:", {"months": len(prepared), "month_scheme_imports": total_schemes, "holding_rows": total_rows, "ranked_sbi_schemes": [f["scheme_name"] for f in sbi_funds]})
     if total_rows == 0:
         raise RuntimeError("No SBI holdings were imported.")
+    change_result = sb.rpc("refresh_fund_holding_changes").execute()
+    print("HOLDING_CHANGES_REFRESHED:", change_result.data)
 
 if __name__ == "__main__":
     main()
