@@ -19,7 +19,7 @@ SOURCE_URL = os.getenv(
     "https://www.sbimf.com/docs/default-source/scheme-portfolios/all-schemes-monthly-portfolio---as-on-30th-november-2026178a56e5-b4b8-4f5f-9e4d-94d0d77aaa7c.xlsx?sfvrsn=1891a80e_2",
 )
 REPORT_DATE = date.fromisoformat(os.getenv("SBI_REPORT_DATE", "2026-11-30"))
-PARSER_VERSION = "sbi-xlsx-v2"
+PARSER_VERSION = "sbi-xlsx-v3"
 HEADERS = {"User-Agent": "InstitutionalMoneyTracker/1.0 (public portfolio disclosure ingestion)"}
 
 
@@ -74,7 +74,7 @@ def parse_workbook(content):
             qty = number(values[5])
             market_lakhs = number(values[6])
             weight = number(values[7])
-            if not name or norm(name).startswith(("TOTAL", "GRANDTOTAL", "SUBTOTAL", "NETASSETS", "NETASSETVALUE")):
+            if not name or norm(name).startswith(("TOTAL", "GRANDTOTAL", "SUBTOTAL", "NETASSETS", "NETASSETVALUE")) or norm(name) == "DERIVATIVESTOTAL":
                 continue
             if isin and not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{10}", isin.upper()):
                 continue
