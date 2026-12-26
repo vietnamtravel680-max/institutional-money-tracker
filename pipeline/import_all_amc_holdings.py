@@ -105,8 +105,11 @@ def main():
         code_to_mfids,meta,ext,ext_lookup,global_lookup,slug_map=build_scheme_map(db,amfi_schemes,code_rows)
         con=sqlite3.connect(db)
         table_cols={r[1] for r in con.execute("PRAGMA table_info(holdings)").fetchall()}
-        required={"scheme_id","period","as_on","name","isin","quantity","market_value_lakh","pct_nav","source"}
+        required={"scheme_id","period","as_on","name","isin","quantity","market_value_lakh","pct_nav"}
         if not required.issubset(table_cols): raise RuntimeError(f"Unexpected upstream holdings schema: {table_cols}")
+        source_map={}
+        for amc,period,source_url in con.execute("SELECT amc,period,url FROM files WHERE url IS NOT NULL ORDER BY filename").fetchall():
+            source_map.setdefault((amc,period),source_url)
         matched={}
         unmatched=[]
         for fund in funds:
@@ -143,21 +146,15 @@ def main():
         for fund_id,(fund,scheme_id) in matched.items():
             query="""
               SELECT h.period,h.as_on,h.name,h.isin,h.quantity,h.market_value_lakh,
-                     h.pct_nav,h.source,f.url
-              FROM holdings h
-              JOIN schemes s ON s.scheme_id=h.scheme_id
-              LEFT JOIN files f
-                ON f.amc=s.amc AND f.period=h.period
-               AND f.filename=CASE WHEN instr(h.source,'!')>0
-                                   THEN substr(h.source,1,instr(h.source,'!')-1)
-                                   ELSE h.source END
+                     h.pct_nav,s.amc
+              FROM holdings h JOIN schemes s ON s.scheme_id=h.scheme_id
               WHERE h.scheme_id=? AND h.period>=?
               ORDER BY h.period
             """
             rows=con.execute(query,(scheme_id,cutoff[:7])).fetchall()
             by_period=defaultdict(list)
             seen=defaultdict(set)
-            for period,as_on,name,isin,qty,mv_lakh,pct,source,source_url in rows:
+            for period,as_on,name,isin,qty,mv_lakh,pct,amc_slug in rows:
                 key=(str(isin or "").strip().upper(),str(name or "").strip())
                 if not key[1] or key in seen[period]: continue
                 seen[period].add(key)
@@ -167,7 +164,7 @@ def main():
                     "quantity":qty,
                     "market_value_inr":None if mv_lakh is None else float(mv_lakh)*100000,
                     "portfolio_weight_pct":pct,
-                    "source_url":source_url or release_url,
+                    "source_url":source_map.get((amc_slug,period),release_url),
                     "parser_version":f"{PARSER}:{tag}",
                 })
             for period,items in sorted(by_period.items()):
