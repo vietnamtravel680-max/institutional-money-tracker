@@ -273,7 +273,7 @@
       const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds, latestChange, flowRows] = await Promise.all([
         getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
         getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
-        getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
+        getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
         getAll("funds?select=scheme_code&ranking_date=not.is.null"),
         getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1"),
@@ -287,13 +287,25 @@
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
       if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
       renderTopFunds(topFunds);
+      const currentTopFundIds = new Set(topFunds.map(f => f.id));
+      let holdingsFundCount = 0;
+      let holdingsReportDate = null;
+      let changesFundCount = 0;
+      let changesReportDate = null;
+      const holdingsMetric = document.querySelector("#holdings-fund-metric");
+      const holdingsMetricLabel = document.querySelector("#holdings-fund-label");
+      const holdingsDesc = document.querySelector("#holdings-desc");
+      const changesDesc = document.querySelector("#changes-desc");
       renderFlows(flowRows);
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
         const [portfolioRows] = await Promise.all([
           getAll("portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct,report_month&report_month=eq." + reportDate)
         ]);
-        renderHoldings(portfolioRows, portfolioFunds, reportDate);
+        holdingsReportDate = reportDate;
+        const currentPortfolioRows = portfolioRows.filter(x => currentTopFundIds.has(x.fund_id));
+        holdingsFundCount = new Set(currentPortfolioRows.map(x => x.fund_id)).size;
+        renderHoldings(currentPortfolioRows, portfolioFunds, reportDate);
       } else {
         renderHoldings([], portfolioFunds, null);
       }
@@ -315,7 +327,15 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM contains 8,583 scheme-period records across 8,542 schemes (latest report: 30 Sep 2026). Official NSE provisional FII/DII cash-market flows are also connected; the chart shows combined NSE+BSE+MSEI totals. The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are loaded for 20 ranked schemes across SBI, HDFC and ICICI Prudential. SBI and HDFC have January–November 2026 history and month-on-month comparisons; ICICI Prudential's November snapshot is loaded, with earlier months still being added.";
+      const aumDate = latestAumReport?.[0]?.report_period || "latest available quarter";
+      const flowHistory = flowRows.filter(x => x.market_segment === "NSE-CATEGORY-HISTORICAL");
+      const flowHistoryDates = [...new Set(flowHistory.map(x => x.flow_date))].sort();
+      const latestCombinedDate = flowRows.filter(x => x.market_segment === "NSE+BSE+MSEI").map(x => x.flow_date).sort().slice(-1)[0] || "not yet available";
+      if (holdingsMetric) holdingsMetric.textContent = holdingsFundCount.toLocaleString("en-IN");
+      if (holdingsMetricLabel) holdingsMetricLabel.textContent = holdingsReportDate ? "Latest portfolio: " + holdingsReportDate : "No monthly portfolio yet";
+      if (holdingsDesc) holdingsDesc.textContent = "The latest " + (holdingsReportDate || "available") + " disclosure covers " + holdingsFundCount + " of " + topFunds.length + " currently ranked Top 100 funds. Coverage varies by AMC and scheme; source links and report dates are retained.";
+      if (changesDesc) changesDesc.textContent = "For " + (changesReportDate || "the latest available month") + ", adjacent-month quantity comparisons are available for " + changesFundCount + " currently ranked funds. Net holding change is not proof of trades; corporate actions can affect quantities and market prices affect value changes.";
+      if (noticeEl) noticeEl.textContent = "Live data: " + rows.length.toLocaleString("en-IN") + " latest NAV schemes (" + latestDate + "); AMFI AUM for " + aumCoverage.length.toLocaleString("en-IN") + " schemes (" + aumDate + "); " + topFunds.length + " Top 100 funds selected from " + rankedCoverage.length + " eligible schemes using 50% AUM / 30% 3Y CAGR / 20% 1Y return. Holdings: " + holdingsFundCount + " current Top 100 funds at " + (holdingsReportDate || "no monthly date") + "; monthly comparisons for " + changesFundCount + " funds at " + (changesReportDate || "no comparison date") + ". Historical NSE FPI/DII series: " + flowHistoryDates.length + " sessions; latest combined NSE+BSE+MSEI provisional session: " + latestCombinedDate + ".";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
