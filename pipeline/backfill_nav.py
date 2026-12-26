@@ -27,9 +27,12 @@ def parse_history(text: str, source_url: str):
         line = raw.strip()
         if not line:
             continue
-        match = re.search(r"Open\s+Ended\s+Schemes\s*\(\s*(.*?)\s*\)", line, re.I)
+        match = re.search(r"(?:Open|Close|Interval)\s+Ended?\s+Schemes\s*\(\s*(.*?)\s*\)", line, re.I)
         if match:
             category = re.sub(r"\s+", " ", match.group(1)).strip()
+            continue
+        if re.search(r"(?:Open|Close|Interval).*Schemes", line, re.I):
+            category = None
             continue
         parts = [p.strip() for p in line.split(";")]
         if len(parts) < 8 or not parts[0].isdigit():
