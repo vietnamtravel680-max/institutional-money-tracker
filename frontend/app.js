@@ -549,78 +549,152 @@
   }
   async function start() {
     if(!config.supabaseUrl||!config.supabasePublishableKey){setStatus("error","Configuration missing");return;}
+    const page=document.body?.dataset?.page||"home";
+    const isHome=page==="home",isStocks=page==="stocks",isFunds=page==="funds";
+    const isScreeners=page==="screeners",isPortfolios=page==="portfolios";
+    const isAum=page==="aum",isFlows=page==="flows",isMethodology=page==="methodology";
+    const needFunds=isHome||isFunds||isPortfolios;
+    const needNavs=isFunds;
+    const needSecurities=isStocks||isFunds||isScreeners||isPortfolios;
+    const needOwnership=isHome||isStocks||isScreeners;
+    const needChanges=isScreeners;
+    const needFlows=isHome||isFlows;
+    const needPortfolio=isHome||isPortfolios;
+    const needAum=isAum;
     try{
       setStatus("", "Connecting");
-      const [navs,funds,securities,ownership,changes,flows,latestPortfolio,latestChange,aumCoverage,aumHistory,aumTrend,aumAmc] = await Promise.all([
-        getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
-        getAll("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
-        getAll("securities?select=isin,security_name,issuer_name,nse_symbol,instrument_type&instrument_type=eq.EQUITY&order=security_name.asc"),
-        getAll("rpc/get_latest_stock_ownership"),
-        getAll("rpc/get_stock_ownership_changes"),
-        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr,source_url&order=flow_date.asc"),
-        getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
-        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
-        getJson("rpc/get_latest_aum_coverage").catch(()=>[]),
-        getJson("rpc/get_current_top100_aum_history").catch(()=>[]),
-        getJson("rpc/get_current_top100_aum_trend").catch(()=>[]),
-        getJson("rpc/get_current_top100_aum_by_amc").catch(()=>[])
+      const [
+        navs,funds,securities,ownership,changes,flows,
+        latestPortfolio,latestChange,aumTrend,aumAmc,aumCoverage
+      ]=await Promise.all([
+        needNavs?getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"):Promise.resolve([]),
+        needFunds?getAll("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"):Promise.resolve([]),
+        needSecurities?getAll("securities?select=isin,security_name,issuer_name,nse_symbol,instrument_type&instrument_type=eq.EQUITY&order=security_name.asc"):Promise.resolve([]),
+        needOwnership?getAll("rpc/get_latest_stock_ownership"):Promise.resolve([]),
+        needChanges?getAll("rpc/get_stock_ownership_changes"):Promise.resolve([]),
+        needFlows?getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr,source_url&order=flow_date.asc"):Promise.resolve([]),
+        needPortfolio?getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
+        needPortfolio?getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
+        needAum?getJson("rpc/get_current_top100_aum_trend"):Promise.resolve([]),
+        needAum?getJson("rpc/get_current_top100_aum_by_amc"):Promise.resolve([]),
+        (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([])
       ]);
-      state.securities=securities.filter(s=>s.isin);state.securities.forEach(s=>state.securityByIsin.set(s.isin,s));
-      state.latestOwnership=ownership;state.ownershipChanges=changes;
-      state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
-      state.navFiltered=state.navRows.slice();state.topFunds=funds;state.allTopFunds=funds;
-      renderStockDirectory();renderFunds(funds);renderFundDirectory();renderFlows(flows);renderAumHistory(aumHistory,aumCoverage);renderAumIntelligence(aumTrend,aumAmc);
-      $("#dashboard-state").textContent="Loading latest ownership disclosures…";
-      const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
-      $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
-      $("#dashboard-state").textContent="Live records connected";
-      $("#quarter-range").textContent=dateLabel(newestOwn);
-      $("#kpi-stocks").textContent=ownership.length.toLocaleString("en-IN");
-      $("#kpi-stocks-note").textContent="Companies with latest FII / DII disclosure";
-      let disclosureRows=[];
-      if(newestOwn!=="—") disclosureRows=await getAll("shareholding_disclosures?select=issuer_isin,investor_type&quarter_end=eq."+newestOwn);
-      $("#kpi-records").textContent=disclosureRows.length.toLocaleString("en-IN");
-      $("#kpi-records-note").textContent=dateLabel(newestOwn)+" · all available categories";
-      if(latestPortfolio.length){
-        const d=latestPortfolio[0].report_month;
-        const [h,c]=await Promise.all([
-          getJson("rpc/get_top100_holdings_summary?p_report_month="+d).catch(()=>[]),
-          getJson("rpc/get_top100_holdings_coverage?p_report_month="+d).catch(()=>[])
-        ]);
-        renderPortfolioRows(h,"holdings");$("#portfolio-date").textContent="Portfolio month "+dateLabel(d);
-        $("#kpi-coverage").textContent=String(c[0]?.fund_count??"—")+"/"+funds.length;
-        $("#kpi-coverage-note").textContent="Funds reporting at "+dateLabel(d);
-      }else{$("#kpi-coverage").textContent="—";renderPortfolioRows([],"holdings");}
-      $("#dashboard-state").textContent="Calculating monthly portfolio changes…";
-      if(latestChange.length){
-        const d=latestChange[0].report_month;
-        const [ch,c]=await Promise.all([
-          getJson("rpc/get_top100_changes_summary?p_report_month="+d).catch(()=>[]),
-          getJson("rpc/get_top100_changes_coverage?p_report_month="+d).catch(()=>[])
-        ]);
-        renderPortfolioRows(ch,"changes");
-        $("#portfolio-coverage-note").textContent="Latest comparison: "+dateLabel(d)+" · adjacent-month change data cover "+(c[0]?.fund_count??"—")+" current/prior Top 100 funds. Quantity changes are not proof of trades.";
-      }else renderPortfolioRows([],"changes");
-      $("#dashboard-state").textContent="Preparing institutional stock screen…";
-      const latestDates=ownership.map(x=>x.quarter_end).sort();$("#kpi-stocks-note").textContent=ownership.length+" companies · "+(latestDates.length?dateLabel(latestDates[0])+" onward":"no dates");
-      state.screenRows=changes.map(c=>{
-        const latest=ownership.find(x=>x.issuer_isin===c.issuer_isin),sec=state.securityByIsin.get(c.issuer_isin);
-        return {isin:c.issuer_isin,name:(sec&&(sec.security_name||sec.issuer_name))||c.issuer_name||latest?.issuer_name||c.issuer_isin,
-          fii:Number(c.fii_change_pp||0),dii:Number(c.dii_change_pp||0),net:Number(c.fii_change_pp||0)+Number(c.dii_change_pp||0),
-          fiiValue:c.fii_change_value_inr==null?null:Number(c.fii_change_value_inr)/1e7,
-          diiValue:c.dii_change_value_inr==null?null:Number(c.dii_change_value_inr)/1e7,
-          netValue:c.net_change_value_inr==null?null:Number(c.net_change_value_inr)/1e7,
-          latestFii:latest?.fii_pct??null,latestDii:latest?.dii_pct??null,quarter:c.latest_quarter};
-      }).filter(x=>x.isin&&Number.isFinite(x.net));
-      renderScreener();
-      const flowDates=flows.filter(x=>x.market_segment==="NSE-CATEGORY-HISTORICAL").map(x=>x.flow_date);
-      $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds · latest quarterly AAUM for "+(aumCoverage[0]?.scheme_count??"—")+" schemes as of "+dateLabel(aumCoverage[0]?.report_period)+".";
-      $("#dashboard-state").textContent="Opening a stock research view…";
-      if(state.securities.length){const preferred=state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];$("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);loadStock(preferred.isin);}
-      state.navPage=0;renderNav();setStatus("ok","Live data connected");$("#dashboard-state").textContent="Institutional research data ready";
-    }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
-  }
 
+      if(needSecurities){
+        state.securities=securities.filter(s=>s.isin);
+        state.securityByIsin.clear();
+        state.securities.forEach(s=>state.securityByIsin.set(s.isin,s));
+        renderStockDirectory();
+      }
+      if(needOwnership)state.latestOwnership=ownership;
+      if(needChanges)state.ownershipChanges=changes;
+
+      if(needFunds){
+        state.topFunds=funds;state.allTopFunds=funds;
+        if(isFunds){renderFunds(funds);renderFundDirectory();}
+      }
+      if(needNavs){
+        state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
+        state.navFiltered=state.navRows.slice();state.navPage=0;renderNav();
+      }
+      if(needFlows)renderFlows(flows);
+      if(needAum)renderAumIntelligence(aumTrend,aumAmc);
+
+      if(needPortfolio){
+        if(latestPortfolio.length){
+          const reportMonth=latestPortfolio[0].report_month;
+          const [holdingRows,coverageRows]=await Promise.all([
+            getJson("rpc/get_top100_holdings_summary?p_report_month="+reportMonth).catch(()=>[]),
+            getJson("rpc/get_top100_holdings_coverage?p_report_month="+reportMonth).catch(()=>[])
+          ]);
+          renderPortfolioRows(holdingRows,"holdings");
+          if(isHome){
+            $("#kpi-coverage").textContent=String(coverageRows[0]?.fund_count??"—")+"/"+(funds.length||100);
+            $("#kpi-coverage-note").textContent="Funds reporting for "+dateLabel(reportMonth);
+          }
+          $("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
+        }else{
+          renderPortfolioRows([],"holdings");
+          if(isHome){$("#kpi-coverage").textContent="—";$("#kpi-coverage-note").textContent="No portfolio month available";}
+        }
+        if(latestChange.length){
+          const reportMonth=latestChange[0].report_month;
+          const [changeRows,changeCoverage]=await Promise.all([
+            getJson("rpc/get_top100_changes_summary?p_report_month="+reportMonth).catch(()=>[]),
+            getJson("rpc/get_top100_changes_coverage?p_report_month="+reportMonth).catch(()=>[])
+          ]);
+          renderPortfolioRows(changeRows,"changes");
+          $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+(changeCoverage[0]?.fund_count??"—")+" current/prior Top 100 funds. Quantity changes can include corporate actions.";
+        }else{
+          renderPortfolioRows([],"changes");
+        }
+      }
+
+      if(needChanges){
+        state.screenRows=changes.map(c=>{
+          const latest=ownership.find(x=>x.issuer_isin===c.issuer_isin);
+          const sec=state.securityByIsin.get(c.issuer_isin);
+          return {
+            isin:c.issuer_isin,
+            name:(sec&&(sec.security_name||sec.issuer_name))||c.issuer_name||latest?.issuer_name||c.issuer_isin,
+            fii:Number(c.fii_change_pp||0),
+            dii:Number(c.dii_change_pp||0),
+            net:Number(c.fii_change_pp||0)+Number(c.dii_change_pp||0),
+            fiiValue:c.fii_change_value_inr==null?null:Number(c.fii_change_value_inr)/1e7,
+            diiValue:c.dii_change_value_inr==null?null:Number(c.dii_change_value_inr)/1e7,
+            netValue:c.net_change_value_inr==null?null:Number(c.net_change_value_inr)/1e7,
+            latestFii:latest?.fii_pct??null,
+            latestDii:latest?.dii_pct??null,
+            quarter:c.latest_quarter
+          };
+        }).filter(x=>x.isin&&Number.isFinite(x.net));
+        renderScreener();
+      }
+
+      if(isHome){
+        const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
+        $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+        $("#dashboard-state").textContent="Live research data connected";
+        $("#quarter-range").textContent=dateLabel(newestOwn);
+        $("#kpi-stocks").textContent=ownership.length.toLocaleString("en-IN");
+        $("#kpi-stocks-note").textContent="Companies with latest FII / DII disclosure";
+        let disclosureRows=[];
+        if(newestOwn!=="—")disclosureRows=await getAll("shareholding_disclosures?select=issuer_isin,investor_type&quarter_end=eq."+newestOwn);
+        $("#kpi-records").textContent=disclosureRows.length.toLocaleString("en-IN");
+        $("#kpi-records-note").textContent=dateLabel(newestOwn)+" · available filing categories";
+        $("#coverage-summary").textContent="Current coverage: "+ownership.length+" issuers in the latest stock-level ownership disclosure, "+funds.length+" ranked funds, and monthly fund portfolio disclosures. See each data section for its own reporting date and source.";
+      }
+      if(isMethodology){
+        $("#coverage-summary").textContent="Stock-level FII/DII holdings are quarterly company disclosures. Mutual-fund portfolios and fund holdings are monthly. Daily market cash flows are aggregate exchange totals, not stock-specific trade records.";
+      }
+      if(isStocks){
+        const params=new URLSearchParams(window.location.search);
+        const requested=params.get("symbol")||params.get("isin");
+        const requestedStock=requested?resolveStock(requested):null;
+        const preferred=requestedStock||state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];
+        if(preferred){
+          $("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);
+          await loadStock(preferred.isin);
+        }else{
+          setStockEmpty("No mapped NSE equity securities are available yet.");
+        }
+      }
+      setStatus("ok","Live data connected");
+      if(isHome)$("#dashboard-state").textContent="Institutional research data ready";
+      if(isStocks)$("#stock-universe-note").textContent=state.securities.length+" NSE equity securities · stock disclosure histories and monthly fund portfolio data";
+      if(isFunds)$("#fund-universe-note").textContent=state.allTopFunds.length+" ranked schemes · select a fund to open its research view";
+      if(isScreeners)$("#screener-period").textContent=state.screenRows.length+" stocks with comparable disclosure changes · rupee-equivalent values require matched quarter-end NSE closes";
+      if(isMethodology)$("#dashboard-state").textContent="Source and calculation definitions";
+      const flowDates=flows.map(x=>x.flow_date);
+      if(isHome||isMethodology)$("#coverage-summary").textContent+=" Daily market flows: "+flowDates.length+" records. AUM and ownership update dates are displayed on their own pages.";
+    }catch(err){
+      console.error(err);setStatus("error","Connection issue");
+      if(isHome)$("#dashboard-state").textContent="Data connection needs attention";
+      $("#stock-universe-note").textContent=err.message;
+      $("#fund-universe-note").textContent=err.message;
+      $("#screener-period").textContent=err.message;
+    }
+  }
   const menuToggle=$("#mobile-menu-toggle"),topbar=document.querySelector(".topbar");
   menuToggle?.addEventListener("click",()=>{
     const open=topbar.classList.toggle("menu-open");
