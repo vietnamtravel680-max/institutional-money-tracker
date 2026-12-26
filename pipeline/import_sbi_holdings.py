@@ -74,7 +74,7 @@ def parse_workbook(content):
             qty = number(values[5])
             market_lakhs = number(values[6])
             weight = number(values[7])
-            if not name or norm(name) in {"TOTAL", "GRANDTOTAL", "NETASSETS", "NETASSETVALUE"}:
+            if not name or norm(name).startswith(("TOTAL", "GRANDTOTAL", "SUBTOTAL", "NETASSETS", "NETASSETVALUE")):
                 continue
             if qty is None and market_lakhs is None and weight is None:
                 continue
@@ -105,6 +105,7 @@ def main():
     response.raise_for_status()
     parsed = parse_workbook(response.content)
     print("SBI_SCHEMES_PARSED:", len(parsed))
+    print("SBI_BANKING_SCHEME_NAMES:", [name for name in parsed if "BANK" in norm(name)])
 
     funds_response = (
         supabase.table("funds")
@@ -146,6 +147,7 @@ def main():
         imported_rows += len(rows)
         print("IMPORTED:", official_name, "rows:", len(rows), "scheme_code:", fund["scheme_code"])
 
+    print("SBI_UNMATCHED_TOP100_NAMES:", [fund["scheme_name"] for fund in funds if norm(fund["scheme_name"]) not in {norm(name) for name in parsed}])
     print("RESULT:", {
         "report_month": REPORT_DATE.isoformat(),
         "official_sbi_sheets_with_holdings": len(parsed),
