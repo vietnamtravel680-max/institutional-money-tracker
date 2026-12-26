@@ -106,7 +106,7 @@ def choose_candidate(con, candidates):
 
 def main():
     sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-    funds=sb.table("funds").select("id,scheme_code,scheme_name").eq("is_in_top_100",True).eq("plan","Direct Plan").execute().data or []
+    funds=sb.rpc("get_holdings_import_funds").execute().data or []
     if len(funds)<90: raise RuntimeError(f"Expected a dynamic Top 100, found only {len(funds)}. Refusing portfolio import.")
     session=requests.Session()
     tag,url,size,release_url=latest_release(session)
