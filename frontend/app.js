@@ -201,6 +201,20 @@
     items.forEach((f,i)=>appendRow(body,[i+1,f.scheme_name,f.amc_name||"—",f.latest_aum_inr==null?"—":fmt(Number(f.latest_aum_inr)/1e7,0),pct(f.return_1y_pct),pct(f.return_3y_cagr_pct),f.ranking_score==null?"—":fmt(f.ranking_score,2)]));
     $("#ranking-date").textContent="Updated "+(items[0].ranking_date||"—")+" · "+items.length+" schemes";
   }
+  function renderAumHistory(rows, coverage) {
+    const body=$("#aum-history-body");
+    if(!body)return;
+    body.replaceChildren();
+    if(!rows.length){emptyRow(body,3,"No quarterly AAUM history is available yet.");return;}
+    rows.slice(0,16).forEach(r=>appendRow(body,[
+      dateLabel(r.report_period),
+      fmt(Number(r.total_aum_crore||0),0),
+      fmt(Number(r.schemes_with_aum||0),0)
+    ]));
+    const latest=coverage[0]||{};
+    $("#aum-history-asof").textContent="Latest AMFI quarter: "+dateLabel(latest.report_period)+" · "+fmt(latest.scheme_count,0)+" schemes";
+  }
+
   function renderPortfolioRows(rows, type) {
     const body=$(type==="holdings"?"#holdings-body":"#changes-body");body.replaceChildren();
     if(!rows.length){emptyRow(body,type==="holdings"?3:4,"No data is available for this report month.");return;}
@@ -306,7 +320,7 @@
       }).filter(x=>x.isin&&Number.isFinite(x.net));
       renderScreener();
       const flowDates=flows.filter(x=>x.market_segment==="NSE-CATEGORY-HISTORICAL").map(x=>x.flow_date);
-      $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds · latest quarterly AAUM for "+(aumCoverage[0]?.scheme_count??"—")+" schemes as of "+dateLabel(aumCoverage[0]?.report_period)+".;
+      $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds · latest quarterly AAUM for "+(aumCoverage[0]?.scheme_count??"—")+" schemes as of "+dateLabel(aumCoverage[0]?.report_period)+".";
       if(state.securities.length){const preferred=state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];$("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);await loadStock(preferred.isin);}
       state.navPage=0;renderNav();setStatus("ok","Live data connected");
     }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
