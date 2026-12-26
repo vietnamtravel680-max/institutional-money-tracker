@@ -247,7 +247,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are now loaded for 13 ranked SBI and HDFC schemes; January–November 2026 holdings are loaded for 13 SBI and HDFC schemes; month-on-month quantity comparisons are available for both AMCs from February–November.";
+      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are loaded for 20 ranked schemes across SBI, HDFC and ICICI Prudential. SBI and HDFC have January–November 2026 history and month-on-month comparisons; ICICI Prudential's November snapshot is loaded, with earlier months still being added.";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
