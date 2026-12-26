@@ -78,3 +78,14 @@ body[data-page="screeners"] #stock-screener,body[data-page="portfolios"] #portfo
 @media(max-width:560px){.shortcut-grid{grid-template-columns:1fr}.shortcut-card{min-height:120px}.investor-tabs button{font-size:10px;padding:8px 9px}.section-intro{font-size:12px}td{font-size:11px;padding:11px 10px}th{font-size:9px;padding:11px 10px}}
 
 body[data-page="home"] nav a[href="/"] ,body[data-page="stocks"] nav a[href="/stocks/"],body[data-page="funds"] nav a[href="/funds/"],body[data-page="screeners"] nav a[href="/screeners/"],body[data-page="portfolios"] nav a[href="/portfolios/"],body[data-page="aum"] nav a[href="/aum/"],body[data-page="flows"] nav a[href="/flows/"]{color:var(--blue);font-weight:800}
+
+.mobile-menu-toggle{display:none;align-items:center;gap:7px;border:1px solid var(--line-2);background:#fff;color:var(--ink-2);border-radius:8px;padding:8px 10px;font:700 11px "DM Sans",sans-serif;cursor:pointer}
+.mobile-menu-toggle span{font-size:15px;line-height:1}
+body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font-weight:800}
+@media(max-width:850px){
+  .mobile-menu-toggle{display:inline-flex}
+  .topbar{overflow:visible}
+  .topbar.menu-open nav{display:grid!important;position:absolute;top:62px;left:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 35px rgba(31,54,82,.16);z-index:30}
+  .topbar.menu-open nav a{padding:10px 9px;border-radius:7px;font-size:12px}
+  .topbar.menu-open nav a:hover{background:var(--blueSoft)}
+}
