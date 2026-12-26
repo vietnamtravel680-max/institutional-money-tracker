@@ -31,6 +31,12 @@ try {
       stockHistoryRows: document.querySelectorAll("#stock-history-body tr").length,
       ownershipChartPaths: document.querySelectorAll("#stock-ownership-chart path.series-line").length,
       positionValueChartPaths: document.querySelectorAll("#stock-value-chart path.series-line").length,
+      shareChangeChartPaths: document.querySelectorAll("#stock-change-chart path.series-line").length,
+      stockHistoryColumns: document.querySelectorAll("#stock-history-body tr:first-child td").length,
+      fiiPositionValue: read("#stock-fii-value"),
+      diiPositionValue: read("#stock-dii-value"),
+      mutualFundPositionValue: read("#stock-mf-value"),
+      mutualFundValueChartSeries: document.querySelectorAll("#stock-value-chart path.series-line").length,
       sharesChartPaths: document.querySelectorAll("#stock-shares-chart path.series-line").length,
       screenerRows: document.querySelectorAll("#screener-body tr").length,
       rankingRows: document.querySelectorAll("#top-funds-body tr").length,
@@ -60,6 +66,9 @@ try {
   }
   if (Number(String(metrics.stocksWithOwnership || "0").replace(/,/g, "")) < 100) throw new Error("Stock-level ownership directory did not load.");
   if (!metrics.selectedStock || metrics.selectedStock === "Select a stock") throw new Error("Automatic stock selection did not work.");
+  if (metrics.shareChangeChartPaths < 2) throw new Error("Quarterly share-change value chart did not render.");
+  if (metrics.positionValueChartPaths < 3) throw new Error("FII, DII and mutual-fund position value chart did not render.");
+  if (!metrics.mutualFundPositionValue || metrics.mutualFundPositionValue === "—") throw new Error("Mutual-fund position value did not load.");
   if (!metrics.top100Coverage || metrics.top100Coverage === "—") throw new Error("Top 100 portfolio coverage did not load.");
 } finally {
   await browser.close();
