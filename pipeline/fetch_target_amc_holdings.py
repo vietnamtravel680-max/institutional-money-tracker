@@ -12,7 +12,7 @@ TARGETS={
  "360one": ["360oneflexicapfund","360onefocusedfund"],
  "bandhan": ["bandhanlargemidcapfund","bandhansmallcapfund"],
 }
-SINCE={"360one":"2023-12","bandhan":"2021-09"}
+SINCE={"360one":"2023-12","bandhan":"2023-12"}
 UNTIL="2026-11"
 MANIFEST_FIELDS=["period","filename","url","scheme","sha256","size","fetched"]
 
