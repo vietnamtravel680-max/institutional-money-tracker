@@ -21,9 +21,15 @@
   const dateLabel = (s) => s ? new Date(s+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
   function setStatus(mode, text) { const el=$("#connection-status"); if(!el)return; el.classList.remove("ok","error"); if(mode)el.classList.add(mode); el.textContent=""; const dot=document.createElement("i"); el.append(dot,document.createTextNode(" "+text)); }
   async function getJson(path) {
-    const res = await fetch(root+path,{headers});
-    if(!res.ok) throw new Error("Supabase "+res.status+" on "+path+": "+(await res.text()).slice(0,180));
-    const data=await res.json(); return Array.isArray(data)?data:[];
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
+    try {
+      const res = await fetch(root+path,{headers,signal:controller.signal});
+      if(!res.ok) throw new Error("Supabase "+res.status+" on "+path+": "+(await res.text()).slice(0,180));
+      const data=await res.json(); return Array.isArray(data)?data:[];
+    } catch(err) {
+      if(err.name==="AbortError") throw new Error("Timed out after 45 seconds: "+path);
+      throw err;
+    } finally { clearTimeout(timer); }
   }
   async function getAll(path) {
     const all=[];
@@ -294,6 +300,7 @@
       state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
       state.navFiltered=state.navRows.slice();state.topFunds=funds;state.allTopFunds=funds;
       renderStockDirectory();renderFunds(funds);renderFlows(flows);renderAumHistory(aumHistory,aumCoverage);
+      $("#dashboard-state").textContent="Loading latest ownership disclosures…";
       const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
       $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
       $("#dashboard-state").textContent="Live records connected";
@@ -314,6 +321,7 @@
         $("#kpi-coverage").textContent=String(c[0]?.fund_count??"—")+"/"+funds.length;
         $("#kpi-coverage-note").textContent="Funds reporting at "+dateLabel(d);
       }else{$("#kpi-coverage").textContent="—";renderPortfolioRows([],"holdings");}
+      $("#dashboard-state").textContent="Calculating monthly portfolio changes…";
       if(latestChange.length){
         const d=latestChange[0].report_month;
         const [ch,c]=await Promise.all([
@@ -323,6 +331,7 @@
         renderPortfolioRows(ch,"changes");
         $("#portfolio-coverage-note").textContent="Latest comparison: "+dateLabel(d)+" · adjacent-month change data cover "+(c[0]?.fund_count??"—")+" current/prior Top 100 funds. Quantity changes are not proof of trades.";
       }else renderPortfolioRows([],"changes");
+      $("#dashboard-state").textContent="Preparing institutional stock screen…";
       const latestDates=ownership.map(x=>x.quarter_end).sort();$("#kpi-stocks-note").textContent=ownership.length+" companies · "+(latestDates.length?dateLabel(latestDates[0])+" onward":"no dates");
       state.screenRows=changes.map(c=>{
         const latest=ownership.find(x=>x.issuer_isin===c.issuer_isin),sec=state.securityByIsin.get(c.issuer_isin);
@@ -333,8 +342,9 @@
       renderScreener();
       const flowDates=flows.filter(x=>x.market_segment==="NSE-CATEGORY-HISTORICAL").map(x=>x.flow_date);
       $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds · latest quarterly AAUM for "+(aumCoverage[0]?.scheme_count??"—")+" schemes as of "+dateLabel(aumCoverage[0]?.report_period)+".";
-      if(state.securities.length){const preferred=state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];$("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);await loadStock(preferred.isin);}
-      state.navPage=0;renderNav();setStatus("ok","Live data connected");
+      $("#dashboard-state").textContent="Opening a stock research view…";
+      if(state.securities.length){const preferred=state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];$("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);loadStock(preferred.isin);}
+      state.navPage=0;renderNav();setStatus("ok","Live data connected");$("#dashboard-state").textContent="Institutional research data ready";
     }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
   }
   $("#stock-open")?.addEventListener("click",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);else $("#selected-stock-meta").textContent="No matched listed equity found. Choose a suggestion from the search list.";});
