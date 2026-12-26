@@ -4,9 +4,9 @@ import csv, os, time, hashlib
 from collections import defaultdict
 from difflib import SequenceMatcher
 from portfolio.amcs import registry
-from portfolio.base import session, download, save, month_end
+from portfolio.base import session, month_end
 from portfolio.parse import FIELDS, parse_file
-from portfolio.__main__ import dedupe, raw_path
+from portfolio.__main__ import dedupe, raw_path, download, save
 
 TARGETS={
  "360one": ["360oneflexicapfund","360onefocusedfund"],
