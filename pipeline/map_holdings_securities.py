@@ -1,44 +1,81 @@
-"""Map disclosed portfolio ISINs to NSE symbols using NSE's official equity master."""
-import csv, io, os, requests
+"""Populate the tracked security master from every NSE-listed EQ series security.
+
+This deliberately maps the full NSE equity master, not only securities currently
+appearing in mutual-fund portfolios. That lets the stock ownership importer grow
+beyond the portfolio-linked universe.
+"""
+from __future__ import annotations
+import csv
+import io
+import requests
 from supabase import create_client
 
-URL="https://archives.nseindia.com/content/equities/EQUITY_L.csv"
-HEADERS={"User-Agent":"Mozilla/5.0 InstitutionalMoneyTracker/1.0","Referer":"https://www.nseindia.com/"}
+URL = "https://archives.nseindia.com/content/equities/EQUITY_L.csv"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 InstitutionalMoneyTracker/1.0",
+    "Referer": "https://www.nseindia.com/",
+    "Accept": "text/csv,*/*",
+}
+
+def pick_column(headers, *needles):
+    def norm(value):
+        return "".join(ch for ch in (value or "").upper() if ch.isalnum())
+    return next((h for h in headers if any(n in norm(h) for n in needles)), None)
 
 def main():
-    sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-    latest=sb.table("portfolio_snapshots").select("report_month").order("report_month",desc=True).limit(1).execute().data
-    if not latest: raise RuntimeError("No portfolio snapshots found.")
-    month=latest[0]["report_month"]
-    isins=set()
-    for start in range(0,20000,1000):
-        res=sb.table("portfolio_snapshots").select("isin,security_name_raw").eq("report_month",month).range(start,start+999).execute().data or []
-        isins.update(str(x["isin"]).strip().upper() for x in res if x.get("isin"))
-        if len(res)<1000: break
-    print("REPORT_MONTH",month,"UNIQUE_ISINS",len(isins))
-    r=requests.get(URL,headers=HEADERS,timeout=60); print("NSE_EQUITY_MASTER",r.status_code,len(r.content)); r.raise_for_status()
-    reader=csv.DictReader(io.StringIO(r.content.decode("utf-8-sig",errors="replace")))
-    headers=reader.fieldnames or []
-    print("CSV_HEADERS",headers)
-    def key(s): return "".join(ch for ch in s.upper() if ch.isalnum())
-    def col(*needles):
-        return next((h for h in headers if any(n in key(h) for n in needles)),None)
-    symbol_col=col("SYMBOL")
-    name_col=col("NAMEOFCOMPANY","COMPANYNAME")
-    isin_col=col("ISINNUMBER","ISIN")
-    series_col=col("SERIES")
-    if not all([symbol_col,name_col,isin_col]): raise RuntimeError(f"Unexpected NSE equity master columns: {headers}")
-    mapped={}
-    for row in reader:
-        isin=(row.get(isin_col) or "").strip().upper()
-        symbol=(row.get(symbol_col) or "").strip().upper()
-        if isin in isins and symbol and (not series_col or (row.get(series_col) or "").strip().upper()=="EQ"):
-            mapped[isin]={"isin":isin,"security_name":(row.get(name_col) or "").strip(),"issuer_name":(row.get(name_col) or "").strip(),"nse_symbol":symbol,"instrument_type":"EQUITY"}
-    print("MAPPED_ISINS",len(mapped),"UNMAPPED",len(isins-set(mapped)))
-    if mapped:
-        values=list(mapped.values())
-        for start in range(0,len(values),500):
-            sb.table("securities").upsert(values[start:start+500],on_conflict="isin").execute()
-    print("UPSERTED_SECURITIES",len(mapped))
+    sb = create_client(__import__("os").environ["SUPABASE_URL"], __import__("os").environ["SUPABASE_SERVICE_ROLE_KEY"])
+    response = requests.get(URL, headers=HEADERS, timeout=90)
+    print("NSE_EQUITY_MASTER", response.status_code, len(response.content))
+    response.raise_for_status()
 
-if __name__=="__main__": main()
+    reader = csv.DictReader(io.StringIO(response.content.decode("utf-8-sig", errors="replace")))
+    headers = reader.fieldnames or []
+    symbol_col = pick_column(headers, "SYMBOL")
+    name_col = pick_column(headers, "NAMEOFCOMPANY", "COMPANYNAME")
+    isin_col = pick_column(headers, "ISINNUMBER", "ISIN")
+    series_col = pick_column(headers, "SERIES")
+    if not all((symbol_col, name_col, isin_col, series_col)):
+        raise RuntimeError("Unexpected NSE equity master headers: " + repr(headers))
+
+    securities = {}
+    skipped = 0
+    for row in reader:
+        symbol = (row.get(symbol_col) or "").strip().upper()
+        name = (row.get(name_col) or "").strip()
+        isin = (row.get(isin_col) or "").strip().upper()
+        series = (row.get(series_col) or "").strip().upper()
+        if not symbol or not name or not isin or series != "EQ":
+            skipped += 1
+            continue
+        # One ISIN should have one EQ record; prefer the first canonical row.
+        securities[isin] = {
+            "isin": isin,
+            "security_name": name,
+            "issuer_name": name,
+            "nse_symbol": symbol,
+            "instrument_type": "EQUITY",
+        }
+
+    if len(securities) < 500:
+        raise RuntimeError("NSE equity master unexpectedly small; refusing to overwrite security universe.")
+
+    existing = 0
+    for start in range(0, 10000, 1000):
+        batch = sb.table("securities").select("isin").range(start, start + 999).execute().data or []
+        existing += sum(1 for row in batch if row["isin"] in securities)
+        if len(batch) < 1000:
+            break
+
+    values = list(securities.values())
+    for start in range(0, len(values), 500):
+        sb.table("securities").upsert(values[start:start + 500], on_conflict="isin").execute()
+
+    print("NSE_EQUITY_UNIVERSE_RESULT", {
+        "master_eq_securities": len(values),
+        "existing_isins_refreshed": existing,
+        "new_isins_added": len(values) - existing,
+        "rows_skipped": skipped,
+    })
+
+if __name__ == "__main__":
+    main()
