@@ -140,7 +140,7 @@
       const delta=(now,old,key)=>now&&old&&now[key]!=null&&old[key]!=null?Number(now[key])-Number(old[key]):null;
       q.fiiShares=q.FII?.shares_held??null;q.diiShares=q.DII?.shares_held??null;q.mfShares=q.MUTUAL_FUND?.shares_held??null;
       q.fiiPct=q.FII?.holding_pct??null;q.diiPct=q.DII?.holding_pct??null;q.mfPct=q.MUTUAL_FUND?.holding_pct??null;
-      q.fiiDelta=delta(q.FII,prev.FII,"shares_held");q.diiDelta=delta(q.DII,prev.DII,"shares_held");
+      q.fiiDelta=delta(q.FII,prev.FII,"shares_held");q.diiDelta=delta(q.DII,prev.DII,"shares_held");q.mfDelta=delta(q.MUTUAL_FUND,prev.MUTUAL_FUND,"shares_held");
       q.fiiPp=delta(q.FII,prev.FII,"holding_pct");q.diiPp=delta(q.DII,prev.DII,"holding_pct");
       q.netDelta=q.fiiDelta==null||q.diiDelta==null?null:q.fiiDelta+q.diiDelta;
       const price=priceByQuarter.get(q.date);q.price=price?Number(price.close_price):null;q.priceDate=price?.price_date||null;q.priceSource=price?.source_url||null;
@@ -149,6 +149,7 @@
       q.mfValue=q.mfShares!=null&&q.price>0?q.mfShares*q.price:null;q.mfValueCr=q.mfValue==null?null:q.mfValue/1e7;
       q.fiiDeltaValueCr=q.fiiDelta==null||q.price==null?null:q.fiiDelta*q.price/1e7;
       q.diiDeltaValueCr=q.diiDelta==null||q.price==null?null:q.diiDelta*q.price/1e7;
+      q.mfDeltaValueCr=q.mfDelta==null||q.price==null?null:q.mfDelta*q.price/1e7;
       q.netDeltaValueCr=q.fiiDeltaValueCr==null||q.diiDeltaValueCr==null?null:q.fiiDeltaValueCr+q.diiDeltaValueCr;
       q.source=q.FII?.source_url||q.DII?.source_url||q.MUTUAL_FUND?.source_url||null;
       return q;
@@ -161,7 +162,7 @@
     const cut=getRangeCutoff(state.stockRange),visible=grouped.filter(q=>!cut||q.date>=cut);
     $("#selected-stock-name").textContent=security.security_name||security.issuer_name||"Tracked stock";
     $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
-    $("#selected-stock-meta").textContent=(security.issuer_name||security.security_name||"NSE-listed equity")+" · quarterly disclosed ownership";
+    $("#selected-stock-meta").textContent=(security.issuer_name||security.security_name||"NSE-listed equity")+" · ownership reported at quarter end; monthly fund portfolios shown below";
     $("#selected-stock-date").textContent="Latest disclosure: "+dateLabel(latest.date);
     $("#stock-fii-pct").textContent=pct(latest.fiiPct);$("#stock-dii-pct").textContent=pct(latest.diiPct);
     $("#stock-fii-shares").textContent=sharesCr(latest.fiiShares);$("#stock-dii-shares").textContent=sharesCr(latest.diiShares);
@@ -170,8 +171,8 @@
     $("#stock-dii-value").textContent=latest.diiValue==null?"—":moneyCr(latest.diiValue)+" Cr";
     $("#stock-mf-value").textContent=latest.mfValue==null?"—":moneyCr(latest.mfValue)+" Cr";
     $("#stock-price-date").textContent=latest.priceDate?"Price as of "+dateLabel(latest.priceDate):"Quarter close price unavailable";
-    $("#stock-fii-change").textContent=previous&&latest.fiiPp!=null?"Quarter change "+pp(latest.fiiPp):"Latest disclosed stake";
-    $("#stock-dii-change").textContent=previous&&latest.diiPp!=null?"Quarter change "+pp(latest.diiPp):"Includes mutual funds";
+    $("#stock-fii-change").textContent=previous&&latest.fiiPp!=null?"Latest disclosure change "+pp(latest.fiiPp):"Latest disclosed stake";
+    $("#stock-dii-change").textContent=previous&&latest.diiPp!=null?"Latest disclosure change "+pp(latest.diiPp):"Includes mutual funds";
     $("#stock-fii-shares-change").textContent=latest.fiiDelta==null?"Reported share count":"Δ "+sharesCr(latest.fiiDelta)+" vs prior";
     $("#stock-dii-shares-change").textContent=latest.diiDelta==null?"Reported share count":"Δ "+sharesCr(latest.diiDelta)+" vs prior";
     $("#stock-mf-change").textContent=latest.mfPct==null?"No separate MF fact in this filing":"Subset of total DII";
@@ -181,7 +182,7 @@
     $("#stock-net-change").textContent=signedCr(latest.netDeltaValueCr);
     $("#stock-fii-net-note").textContent="Δ "+(latest.fiiDelta==null?"—":sharesCr(latest.fiiDelta))+" × "+fmt(latest.price,2)+" close";
     $("#stock-dii-net-note").textContent="Δ "+(latest.diiDelta==null?"—":sharesCr(latest.diiDelta))+" × "+fmt(latest.price,2)+" close";
-    $("#stock-history-count").textContent=visible.length+" quarters";
+    $("#stock-history-count").textContent=visible.length+" disclosure periods";
     const body=$("#stock-history-body");body.replaceChildren();
     if(!visible.length)emptyRow(body,14,"No records in the selected time range.");
     [...visible].reverse().forEach(q=>{
@@ -191,28 +192,37 @@
       const equivText=v=>v==null?"—":(v>0?"+":"")+fmt(v,1);
       appendRow(body,[dateLabel(q.date),dateLabel(q.priceDate),fmt(q.price,2),pct(q.fiiPct),fmt(q.fiiShares,0),deltaText(q.fiiDelta),equivText(q.fiiDeltaValueCr),q.fiiValue==null?"—":moneyCr(q.fiiValue),pct(q.diiPct),fmt(q.diiShares,0),deltaText(q.diiDelta),equivText(q.diiDeltaValueCr),q.diiValue==null?"—":moneyCr(q.diiValue),pct(q.mfPct),fmt(q.mfShares,0),q.mfValue==null?"—":moneyCr(q.mfValue),equivText(q.netDeltaValueCr),priceSource,source]);
     });
-    const dates=visible.map(q=>q.date);
-    drawLineChart("stock-ownership-chart",dates,[
+    const dates=visible.map(q=>q.date),view=state.stockInvestorView;
+    const chooseSeries=all=>{
+      if(view==="FII")return [all[0]];
+      if(view==="DII")return [all[1]];
+      if(view==="MUTUAL_FUND")return [all[2]];
+      return all.slice(0,2);
+    };
+    drawLineChart("stock-ownership-chart",dates,chooseSeries([
       {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiPct)},
-      {name:"Total DII",color:"#159b82",values:visible.map(q=>q.diiPct)},
-      {name:"Mutual funds",color:"#a67ed4",values:visible.map(q=>q.mfPct)}
-    ],{valueFormat:v=>Number(v).toFixed(1)+"%"});
-    drawLineChart("stock-shares-chart",dates,[
+      {name:"Total DII (includes MF)",color:"#159b82",values:visible.map(q=>q.diiPct)},
+      {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfPct)}
+    ]),{valueFormat:v=>Number(v).toFixed(1)+"%"});
+    drawLineChart("stock-shares-chart",dates,chooseSeries([
       {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiShares==null?null:Number(q.fiiShares)/1e7)},
-      {name:"Total DII",color:"#159b82",values:visible.map(q=>q.diiShares==null?null:Number(q.diiShares)/1e7)}
-    ],{valueFormat:v=>Number(v).toFixed(1)});
-    drawLineChart("stock-value-chart",dates,[
+      {name:"Total DII (includes MF)",color:"#159b82",values:visible.map(q=>q.diiShares==null?null:Number(q.diiShares)/1e7)},
+      {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfShares==null?null:Number(q.mfShares)/1e7)}
+    ]),{valueFormat:v=>Number(v).toFixed(1)});
+    drawLineChart("stock-value-chart",dates,chooseSeries([
       {name:"FII / FPI position value",color:"#3978d7",values:visible.map(q=>q.fiiValueCr)},
-      {name:"Total DII position value",color:"#159b82",values:visible.map(q=>q.diiValueCr)},
-      {name:"Mutual funds (DII subset)",color:"#a67ed4",values:visible.map(q=>q.mfValueCr)}
-    ],{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
-    drawLineChart("stock-change-chart",dates,[
-      {name:"FII / FPI quantity change equivalent",color:"#3978d7",values:visible.map(q=>q.fiiDeltaValueCr)},
-      {name:"Total DII quantity change equivalent",color:"#159b82",values:visible.map(q=>q.diiDeltaValueCr)}
-    ],{height:280,valueFormat:v=>(v>0?"+":"")+Number(v).toFixed(0)+" Cr"});
-    $("#stock-change-note").textContent="For each quarter, Δ shares × that quarter's closing price. This estimates the value equivalent of the disclosed share-count change. It is not actual transaction cash flow and may reflect corporate actions or reporting changes.";
-    $("#stock-value-note").textContent="Position value = reported institutional shares × NSE close on or before quarter end. Latest price date: "+(latest.priceDate?dateLabel(latest.priceDate):"not available")+". This is not quarterly net buying/selling.";
-    $("#ownership-chart-note").textContent=visible.length+" reported quarters shown · history in database: "+dateLabel(grouped[0].date)+" to "+dateLabel(grouped[grouped.length-1].date);
+      {name:"Total DII position value (includes MF)",color:"#159b82",values:visible.map(q=>q.diiValueCr)},
+      {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfValueCr)}
+    ]),{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
+    drawGroupedBarChart("stock-change-chart",dates,chooseSeries([
+      {name:"FII / FPI change equivalent",color:"#3978d7",values:visible.map(q=>q.fiiDeltaValueCr)},
+      {name:"Total DII change equivalent",color:"#159b82",values:visible.map(q=>q.diiDeltaValueCr)},
+      {name:"MF component of DII",color:"#a67ed4",values:visible.map(q=>q.mfDeltaValueCr)}
+    ]),{height:280,valueFormat:v=>(v>0?"+":"")+Number(v).toFixed(0)+" Cr"});
+    document.querySelectorAll("[data-owner-view]").forEach(button=>button.classList.toggle("active",button.dataset.ownerView===view));
+    $("#stock-change-note").textContent="Each bar is the change between successive quarter-end disclosures, multiplied by that reporting month's NSE closing price. This is a value-equivalent estimate, not actual transaction cash flow.";
+    $("#stock-value-note").textContent="Position value = reported institutional shares × NSE close on or before the reporting month end. Latest matched price: "+(latest.priceDate?dateLabel(latest.priceDate):"not available")+". This is not a flow figure.";
+    $("#ownership-chart-note").textContent=visible.length+" company shareholding disclosures shown. NSE shareholding patterns are quarterly; labels show each reporting month, not monthly observations.";
   }
   async function loadStock(isin) {
     const security=state.securities.find(s=>s.isin===isin);if(!security)return;
