@@ -1,0 +1,119 @@
+"""Fill remaining 360 ONE and Bandhan Top-100 portfolios using their AMC-specific open-source adapters."""
+from __future__ import annotations
+import csv, os, re, calendar
+from collections import defaultdict
+from difflib import SequenceMatcher
+from datetime import date
+from supabase import create_client
+
+UPSTREAM=os.environ.get("UPSTREAM_DIR","/tmp/india-mf")
+HOLDINGS=os.path.join(UPSTREAM,"portfolio","holdings")
+MANIFEST=os.path.join(UPSTREAM,"portfolio","manifest")
+TARGET_TOKENS=("360one","bandhan")
+PARSER="amc-adapter-fallback-v1"
+
+def norm(s):
+    s=(s or "").lower()
+    s=re.sub(r"\([^)]*\)"," ",s)
+    s=re.sub(r"\b(direct|regular|growth|option|plan|idcw|dividend|payout|reinvestment|bonus|and|formerly|erstwhile|the)\b"," ",s)
+    return re.sub(r"[^a-z0-9]+","",s)
+
+def month_end(period):
+    y,m=map(int,period.split("-"))
+    return date(y,m,calendar.monthrange(y,m)[1]).isoformat()
+
+def main():
+    sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    top=sb.table("funds").select("id,scheme_code,scheme_name").eq("is_in_top_100",True).eq("plan","Direct Plan").execute().data or []
+    targets=[f for f in top if any(t in norm(f["scheme_name"]) for t in ("360one","bandhan"))]
+    if not targets:
+        print("NO_CURRENT_TOP100_360ONE_BANDHAN_FUNDS")
+        return
+    print("TARGET_FUNDS",[(x["scheme_name"],x["scheme_code"]) for x in targets])
+    target_norm={f["id"]:norm(f["scheme_name"]) for f in targets}
+    by_norm=defaultdict(list)
+    source_urls={}
+    for slug in TARGET_TOKENS:
+        hdir=os.path.join(HOLDINGS,slug)
+        mpath=os.path.join(MANIFEST,slug+".csv")
+        if os.path.isdir(hdir):
+            for name in os.listdir(hdir):
+                if not name.endswith(".csv"): continue
+                period=name[:-4]
+                with open(os.path.join(hdir,name),newline="",encoding="utf-8-sig") as fh:
+                    for row in csv.DictReader(fh):
+                        scheme=row.get("scheme") or row.get("sheet") or ""
+                        key=norm(scheme)
+                        if not key: continue
+                        by_norm[(slug,period,key)].append(row)
+        if os.path.exists(mpath):
+            with open(mpath,newline="",encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    source_urls[(slug,row["period"],row["filename"])]=row.get("url")
+    existing=set()
+    offset=0
+    while True:
+        page=sb.table("portfolio_snapshots").select("fund_id,report_month").range(offset,offset+999).execute().data or []
+        existing.update((x["fund_id"],x["report_month"]) for x in page)
+        if len(page)<1000: break
+        offset+=1000
+
+    inserted=0; pairs=0; matched_funds=set(); unmatched=[]
+    for fund in targets:
+        fname=target_norm[fund["id"]]
+        best=[]
+        for (slug,period,key),rows in by_norm.items():
+            if period<"2023-12" or period>"2026-11": continue
+            if slug=="360one" and "360one" not in fname: continue
+            if slug=="bandhan" and "bandhan" not in fname: continue
+            score=SequenceMatcher(None,fname,key).ratio()
+            if score>=0.90: best.append((score,slug,period,key,rows))
+        # Prefer exact match, then the uniquely strongest name match.
+        best.sort(key=lambda x:(x[0],x[2]),reverse=True)
+        if not best or (len(best)>1 and best[0][0]<best[1][0]+0.04 and best[0][3]!=best[1][3]):
+            unmatched.append(fund["scheme_name"])
+            continue
+        score,slug,period,key,parsed=best[0]
+        matched_funds.add(fund["id"])
+        grouped=defaultdict(list)
+        for row in parsed: grouped[period].append(row)
+        for period,items in grouped.items():
+            report_month=month_end(period)
+            if (fund["id"],report_month) in existing: continue
+            dedup={}
+            for x in items:
+                name=(x.get("name") or "").strip()
+                isin=(x.get("isin") or "").strip().upper() or None
+                if not name: continue
+                dedup[(isin or "",name)]=x
+            clean=list(dedup.values())
+            if len(clean)<10: continue
+            out=[]
+            for x in clean:
+                mv=x.get("market_value_lakh")
+                qty=x.get("quantity")
+                pct=x.get("pct_nav")
+                source=(x.get("source") or "").split("!",1)[0]
+                out.append({
+                  "fund_id":fund["id"],"report_month":report_month,
+                  "isin":(x.get("isin") or "").strip().upper() or None,
+                  "security_name_raw":(x.get("name") or "").strip(),
+                  "quantity":float(qty) if qty not in (None,"") else None,
+                  "market_value_inr":float(mv)*100000 if mv not in (None,"") else None,
+                  "portfolio_weight_pct":float(pct) if pct not in (None,"") else None,
+                  "source_url":source_urls.get((slug,period,source)),
+                  "parser_version":PARSER,
+                })
+            if not out: continue
+            for start in range(0,len(out),500):
+                sb.table("portfolio_snapshots").insert(out[start:start+500]).execute()
+            existing.add((fund["id"],report_month))
+            inserted+=len(out); pairs+=1
+            print("IMPORTED",fund["scheme_name"],period,"rows",len(out),"match_score",round(score,3))
+    print("UNMATCHED_TOP100",unmatched)
+    changes=sb.rpc("refresh_fund_holding_changes").execute().data
+    print("RESULT",{"targets":len(targets),"matched_funds":len(matched_funds),
+                   "fund_months_inserted":pairs,"rows_inserted":inserted,
+                   "holding_changes_refresh":changes})
+
+if __name__=="__main__": main()
