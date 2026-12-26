@@ -129,8 +129,8 @@
       });
       const g = grouped.get(item.isin);
       const fund = fundNames.get(item.fund_id) || "SBI scheme";
-      if (item.change_type === "INCREASED") g.increased.add(fund);
-      if (item.change_type === "REDUCED") g.reduced.add(fund);
+      if (item.change_type === "INCREASED" || item.change_type === "NEW_ENTRY") g.increased.add(fund);
+      if (item.change_type === "REDUCED" || item.change_type === "EXIT") g.reduced.add(fund);
       if (item.change_type === "NEW_ENTRY") g.newEntries.add(fund);
       if (item.change_type === "EXIT") g.exits.add(fund);
       g.netQty += Number(item.quantity_change || 0);
