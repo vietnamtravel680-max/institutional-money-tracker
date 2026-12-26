@@ -1,5 +1,5 @@
 // These are PUBLIC browser credentials. Never put a Supabase secret/service-role key here.
 window.APP_CONFIG = {
-  supabaseUrl: "PASTE_YOUR_SUPABASE_PROJECT_URL_HERE",
-  supabasePublishableKey: "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE"
+  supabaseUrl: "https://xafvvrglouwqoaojhxpm.supabase.co",
+  supabasePublishableKey: "sb_publishable_43krlg6rMrhn7fxqVR7aYw_qdDt-R0K"
 };
