@@ -47,6 +47,7 @@ try {
       flowChartElements: document.querySelectorAll("#flows-chart polyline").length,
       ownershipAsOf: read("#ownership-asof"),
       ownershipRows: document.querySelectorAll("#ownership-body tr").length,
+      ownershipChangeRows: document.querySelectorAll("#ownership-change-body tr").length,
       notice: read(".notice"),
       status: read(".status")
     };
