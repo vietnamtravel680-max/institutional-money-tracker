@@ -1,5 +1,7 @@
 name: Map holdings ISINs to NSE securities
 on:
+  schedule:
+    - cron: "30 7 15 * *"
   push:
     branches: [main]
     paths:
