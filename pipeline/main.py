@@ -6,6 +6,7 @@ AUM, fund categories, or performance figures.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -25,7 +26,13 @@ def parse_amfi_nav(text: str):
     plan; option; NAV; date.
     """
     records = []
+    current_category = None
     for raw_line in text.splitlines():
+        heading = re.search(r"\\((.*?)\\)", raw_line)
+        if not raw_line.strip().split(";")[0].strip().isdigit():
+            if heading and ("scheme" in raw_line.lower() or "fund" in raw_line.lower()):
+                current_category = re.sub(r"\\s+", " ", heading.group(1)).strip(" -")
+            continue
         parts = [part.strip() for part in raw_line.split(";")]
         if len(parts) < 8 or not parts[0].isdigit():
             continue
@@ -42,6 +49,7 @@ def parse_amfi_nav(text: str):
         records.append({
             "scheme_code": scheme_code,
             "scheme_name": scheme_name,
+            "category": current_category,
             "plan": parts[4] or None,
             "option": parts[5] or None,
             "nav": str(nav),
@@ -91,6 +99,8 @@ def main():
     funds = [{
         "scheme_code": r["scheme_code"],
         "scheme_name": r["scheme_name"],
+        "category": r["category"],
+        "plan": r["plan"],
         "source_url": AMFI_NAV_URL,
     } for r in records]
     for batch in chunks(funds, BATCH_SIZE):
