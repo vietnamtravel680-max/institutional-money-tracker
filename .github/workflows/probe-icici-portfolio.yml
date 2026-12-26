@@ -1,0 +1,21 @@
+name: Probe ICICI monthly portfolio ZIP
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/probe_icici_portfolio.py"
+      - ".github/workflows/probe-icici-portfolio.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Install workbook readers
+        run: pip install requests openpyxl
+      - name: Inspect official ICICI portfolio ZIP
+        run: python pipeline/probe_icici_portfolio.py
