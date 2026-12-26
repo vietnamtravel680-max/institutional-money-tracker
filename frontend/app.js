@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", selectedStock: null, selectedFund: null, fundRange: "3Y", screenSide: "all", screenRows: [] };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", selectedStock: null, selectedFund: null, fundRange: "3Y", screenSide: "all", screenRows: [] };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -47,6 +47,46 @@
   function svgEl(tag,attrs,text) { const el=document.createElementNS("http://www.w3.org/2000/svg",tag); Object.entries(attrs||{}).forEach(([k,v])=>el.setAttribute(k,String(v))); if(text!=null)el.textContent=text; return el; }
   function tickNum(v) { const a=Math.abs(v); if(a>=1e7)return (v/1e7).toFixed(1)+"Cr";if(a>=1e5)return (v/1e5).toFixed(1)+"L";if(a>=1000)return (v/1000).toFixed(1)+"k";return Number(v).toFixed(1); }
 
+
+  function axisMonthLabel(label) {
+    const value=String(label||"");
+    const match=value.match(/(?:\\d{1,2}\\s+)?([A-Za-z]{3})\\s+(\\d{4})/);
+    if(match)return match[1]+" '"+match[2].slice(-2);
+    const iso=value.match(/(\\d{4})-(\\d{2})-(\\d{2})/);
+    if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,1);return d.toLocaleDateString("en-IN",{month:"short"})+" '"+iso[1].slice(-2);}
+    return value;
+  }
+  function axisMarks(labels) {
+    if(labels.length<=6)return labels.map((_,i)=>i);
+    return [...new Set(Array.from({length:6},(_,i)=>Math.round(i*(labels.length-1)/5)))];
+  }
+  function drawGroupedBarChart(id, labels, series, options={}) {
+    const svg=$("#"+id);if(!svg)return;svg.replaceChildren();
+    const W=options.width||920,H=options.height||280,L=76,R=20,T=20,B=48,pw=W-L-R,ph=H-T-B;
+    svg.setAttribute("viewBox","0 0 "+W+" "+H);
+    const values=series.flatMap(s=>s.values.filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number));
+    if(!labels.length||!values.length){svg.append(svgEl("text",{x:W/2,y:H/2,"text-anchor":"middle",class:"chart-empty-text"},"No verified monthly values are available."));return;}
+    let min=Math.min(0,...values),max=Math.max(0,...values);if(min===max){min-=1;max+=1;}
+    const span=max-min||1,yAt=v=>T+(max-Number(v))/span*ph,zero=yAt(0);
+    for(let i=0;i<=4;i++){
+      const v=max-span*i/4,y=T+ph*i/4;
+      svg.append(svgEl("line",{x1:L,x2:W-R,y1:y,y2:y,class:"gridline"}));
+      svg.append(svgEl("text",{x:L-10,y:y+4,"text-anchor":"end",class:"axis-text"},options.valueFormat?options.valueFormat(v):tickNum(v)));
+    }
+    svg.append(svgEl("line",{x1:L,x2:W-R,y1:zero,y2:zero,class:"chart-zero"}));
+    const groupW=pw/labels.length,seriesCount=series.length,available=groupW*.78,barW=Math.max(2,Math.min(24,available/Math.max(1,seriesCount)));
+    labels.forEach((label,i)=>series.forEach((s,j)=>{
+      const v=s.values[i];if(v==null||!Number.isFinite(Number(v)))return;
+      const groupStart=L+i*groupW+(groupW-available)/2;
+      const x=groupStart+j*barW+(available-seriesCount*barW)/2;
+      const y=yAt(v),rectY=Math.min(y,zero),height=Math.max(1,Math.abs(zero-y));
+      const bar=svgEl("rect",{x,y:rectY,width:barW*.88,height,rx:Math.min(3,barW/4),fill:s.color,class:"bar-mark"});
+      bar.append(svgEl("title",{},axisMonthLabel(label)+" · "+s.name+": "+(options.valueFormat?options.valueFormat(v):fmt(v,2))));
+      svg.append(bar);
+    }));
+    axisMarks(labels).forEach(i=>svg.append(svgEl("text",{x:L+i*groupW+groupW/2,y:H-13,"text-anchor":"middle",class:"axis-text"},axisMonthLabel(labels[i]))));
+  }
+
   function drawLineChart(id, labels, series, options={}) {
     const svg=$("#"+id); if(!svg)return; svg.replaceChildren();
     const W=options.width||920,H=options.height||300,L=64,R=18,T=20,B=42, pw=W-L-R,ph=H-T-B;
@@ -62,8 +102,8 @@
       svg.append(svgEl("text",{x:L-8,y:y+4,"text-anchor":"end",class:"axis-text"},options.valueFormat?options.valueFormat(val):tickNum(val)));
     }
     if(min<0&&max>0)svg.append(svgEl("line",{x1:L,x2:W-R,y1:yAt(0),y2:yAt(0),class:"chart-zero"}));
-    const marks=[0,Math.floor((labels.length-1)/2),labels.length-1].filter((x,i,a)=>a.indexOf(x)===i);
-    for(const i of marks)svg.append(svgEl("text",{x:xAt(i),y:H-12,"text-anchor":i===0?"start":i===labels.length-1?"end":"middle",class:"axis-text"},labels[i]));
+    const marks=axisMarks(labels);
+    for(const i of marks)svg.append(svgEl("text",{x:xAt(i),y:H-12,"text-anchor":i===0?"start":i===labels.length-1?"end":"middle",class:"axis-text"},axisMonthLabel(labels[i])));
     series.forEach(s=>{
       let d="", segment=false;
       s.values.forEach((v,i)=>{
