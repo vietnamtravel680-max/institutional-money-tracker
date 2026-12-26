@@ -251,7 +251,7 @@
     if(!config.supabaseUrl||!config.supabasePublishableKey){setStatus("error","Configuration missing");return;}
     try{
       setStatus("", "Connecting");
-      const [navs,funds,securities,ownership,changes,flows,latestPortfolio,latestChange] = await Promise.all([
+      const [navs,funds,securities,ownership,changes,flows,latestPortfolio,latestChange,aumCoverage,aumHistory] = await Promise.all([
         getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
         getAll("funds?select=id,scheme_name,amc_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("securities?select=isin,security_name,issuer_name,nse_symbol,instrument_type&instrument_type=eq.EQUITY&order=security_name.asc"),
@@ -259,13 +259,15 @@
         getAll("rpc/get_stock_ownership_changes"),
         getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr,source_url&order=flow_date.asc"),
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
-        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1")
+        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
+        getJson("rpc/get_latest_aum_coverage").catch(()=>[]),
+        getJson("rpc/get_current_top100_aum_history").catch(()=>[])
       ]);
       state.securities=securities.filter(s=>s.isin);state.securities.forEach(s=>state.securityByIsin.set(s.isin,s));
       state.latestOwnership=ownership;state.ownershipChanges=changes;
       state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
       state.navFiltered=state.navRows.slice();state.topFunds=funds;state.allTopFunds=funds;
-      renderStockDirectory();renderFunds(funds);renderFlows(flows);
+      renderStockDirectory();renderFunds(funds);renderFlows(flows);renderAumHistory(aumHistory,aumCoverage);
       const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
       $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
       $("#dashboard-state").textContent="Live records connected";
@@ -304,7 +306,7 @@
       }).filter(x=>x.isin&&Number.isFinite(x.net));
       renderScreener();
       const flowDates=flows.filter(x=>x.market_segment==="NSE-CATEGORY-HISTORICAL").map(x=>x.flow_date);
-      $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds.";
+      $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds · latest quarterly AAUM for "+(aumCoverage[0]?.scheme_count??"—")+" schemes as of "+dateLabel(aumCoverage[0]?.report_period)+".;
       if(state.securities.length){const preferred=state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];$("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);await loadStock(preferred.isin);}
       state.navPage=0;renderNav();setStatus("ok","Live data connected");
     }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
