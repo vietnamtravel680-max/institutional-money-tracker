@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   group: nse-quarterly-shareholding
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   import:
     runs-on: ubuntu-latest
