@@ -11,8 +11,9 @@ from portfolio.__main__ import dedupe, raw_path, download, save
 TARGETS={
  "360one": ["360oneflexicapfund","360onefocusedfund"],
  "bandhan": ["bandhanlargemidcapfund","bandhansmallcapfund"],
+ "hsbc": ["hsbclargeandmidcapfund","hsbcmidcapfund"],
 }
-SINCE={"360one":"2023-12","bandhan":"2023-12"}
+SINCE={"360one":"2023-12","bandhan":"2023-12","hsbc":"2023-12"}
 UNTIL="2026-11"
 MANIFEST_FIELDS=["period","filename","url","scheme","sha256","size","fetched"]
 
@@ -51,6 +52,11 @@ def main():
                     disclosures.append(Disclosure(amc=slug,period=period,url=link["url"],scheme=title+" "+name))
             eligible=disclosures
             selected=[d for d in eligible if any(t in norm(d.scheme+" "+d.filename) for t in tokens)]
+        elif slug=="hsbc":
+            disclosures=list(mod.list_disclosures(sess))
+            eligible=[d for d in disclosures if SINCE[slug] <= d.period <= UNTIL]
+            # Include monthly consolidated files and scheme-specific files for target funds.
+            selected=[d for d in eligible if not d.scheme or any(t in norm(d.scheme+" "+d.filename) for t in tokens)]
         else:
             disclosures=list(mod.list_disclosures(sess))
             eligible=[d for d in disclosures if SINCE[slug] <= d.period <= UNTIL]
