@@ -97,11 +97,12 @@ def process_item(item, security):
     d=parse_date_field(item.get("date",""))
     if not d: return []
     content=download_xbrl(url)
-    parsed=parse_xbrl(content,d.isoformat())
+    report_period=quarter_end_for(d)
+    parsed=parse_xbrl(content)
     return [{
       "issuer_isin":security["isin"],
       "issuer_name":security.get("security_name") or item.get("name") or item.get("symbol"),
-      **row,"source_url":url,
+      "quarter_end":report_period,**row,"source_url":url,
     } for row in parsed]
 
 def main():
