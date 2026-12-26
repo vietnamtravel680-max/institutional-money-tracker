@@ -92,7 +92,7 @@ def main():
                 mv=x.get("market_value_lakh")
                 qty=x.get("quantity")
                 pct=x.get("pct_nav")
-                source=(x.get("source") or "").split("!",1)[0]
+                source=os.path.basename((x.get("source") or "").split("!",1)[0])
                 out.append({
                   "fund_id":fund["id"],"report_month":report_month,
                   "isin":(x.get("isin") or "").strip().upper() or None,
