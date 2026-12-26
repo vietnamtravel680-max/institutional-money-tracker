@@ -1,0 +1,21 @@
+name: Probe HDFC monthly portfolio workbooks
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/probe_hdfc_portfolio.py"
+      - ".github/workflows/probe-hdfc-portfolio.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Install workbook reader
+        run: pip install requests openpyxl
+      - name: Inspect official HDFC workbooks
+        run: python pipeline/probe_hdfc_portfolio.py
