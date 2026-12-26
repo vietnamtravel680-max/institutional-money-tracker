@@ -36,7 +36,7 @@ VERSION_IDS = {
 HEADERS = {"User-Agent":"InstitutionalMoneyTracker/1.0 (public portfolio disclosure ingestion)"}
 
 def source_url(report_month, folder, day_label, suffix, scheme, idx):
-    filename = f"Monthly HDFC {scheme} - {day_label}{suffix}.xlsx"
+    filename = f"Monthly {scheme} - {day_label}{suffix}.xlsx"
     url = "https://files.hdfcfund.com/s3fs-public/" + folder + "/" + quote(filename, safe="")
     versions = VERSION_IDS.get(report_month)
     if versions:
