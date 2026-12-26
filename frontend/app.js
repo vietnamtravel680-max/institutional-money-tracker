@@ -171,7 +171,9 @@
         getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
         getAll("funds?select=scheme_code&ranking_date=not.is.null"),
-        getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1")
+        getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1"),
+        getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
+        getAll("funds?select=id,scheme_name")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
