@@ -136,7 +136,7 @@
       g.netQty += Number(item.quantity_change || 0);
       g.netValue += Number(item.value_change_inr || 0);
     }
-    const items = [...grouped.values()].sort((x,y) => y.netValue-x.netValue).slice(0,20);
+    const items = [...grouped.values()].filter(x => x.netQty !== 0).sort((x,y) => y.netQty-x.netQty).slice(0,20);
     if (!items.length) {
       const tr=document.createElement("tr"); const td=cell("No monthly change data available yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); changesBody.appendChild(tr);
     } else {
