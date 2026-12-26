@@ -10,7 +10,7 @@
 <body>
 <header class="topbar">
   <a class="brand" href="#"><span class="brandmark">IM</span><span>Institutional<span class="muted">Tracker</span></span></a>
-  <nav><a class="active" href="#overview">Overview</a><a href="#funds">Mutual funds</a><a href="#stocks">Stocks</a><a href="#flows">FII / DII</a><a href="#methodology">Methodology</a></nav>
+  <nav><a class="active" href="#overview">Overview</a><a href="#rankings">Top 100 funds</a><a href="#funds">NAV directory</a><a href="#stocks">Stocks</a><a href="#flows">FII / DII</a><a href="#methodology">Methodology</a></nav>
   <span class="status"><i></i> Connecting…</span>
 </header>
 <main>
@@ -33,6 +33,10 @@
     <article class="metric"><span>Fund AUM and returns</span><strong>—</strong><small>Not inferred from NAV</small></article>
     <article class="metric"><span>FII / DII flows</span><strong>—</strong><small>Exchange data feed pending</small></article>
   </div>
+</section>
+<section class="section" id="rankings">
+ <div class="section-title"><div><p class="eyebrow">RANKED UNIVERSE</p><h2>Top 100 mutual funds</h2><p class="desc">Composite score: 50% AUM percentile, 30% 3-year CAGR percentile and 20% 1-year return percentile. Direct-plan equity-category schemes with all three metrics available.</p></div><span class="asof" id="ranking-asof">Loading rankings…</span></div>
+ <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Fund scheme</th><th>AUM (₹ Cr)</th><th>1Y return</th><th>3Y CAGR</th><th>Score</th></tr></thead><tbody id="top-funds-body"><tr><td colspan="6" class="empty">Loading calculated fund rankings…</td></tr></tbody></table></div>
 </section>
 <section class="section" id="funds">
  <div class="section-title"><div><p class="eyebrow">SCHEME INTELLIGENCE</p><h2>Live mutual fund NAV directory</h2><p class="desc">Search the latest official NAV records. This is the complete AMFI feed, not yet the selected and ranked top-100 fund universe.</p></div><span class="asof" id="scheme-count">Loading schemes…</span></div>
