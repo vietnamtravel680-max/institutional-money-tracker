@@ -35,6 +35,7 @@ try {
       eligibleFunds: read("#ranked-fund-metric"),
       top100Holdings: read("#holdings-fund-metric"),
       holdingsLabel: read("#holdings-fund-label"),
+      holdingsCoverageText: read("#holdings-desc"),
       navAsOf: read("#nav-asof"),
       rankingAsOf: read("#ranking-asof"),
       holdingsAsOf: read("#holdings-asof"),
