@@ -31,6 +31,7 @@ jobs:
         run: |
           python -m portfolio fetch 360one --since 2023-12 --until 2026-11 --delay 0.15 || echo "Some 360 ONE source files were unavailable; parsing successful downloads."
           python -m portfolio fetch bandhan --since 2025-01 --until 2026-11 --delay 0.15 || echo "Some Bandhan source files were unavailable; parsing successful downloads."
+          mkdir -p raw/360one raw/bandhan
           python -m portfolio parse 360one bandhan
       - name: Import current Top 100 schemes into Supabase
         env:
