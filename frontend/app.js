@@ -739,8 +739,26 @@
   document.querySelectorAll("[data-flow-range]").forEach(b=>b.addEventListener("click",async()=>{state.flowRange=b.dataset.flowRange;document.querySelectorAll("[data-flow-range]").forEach(x=>x.classList.toggle("active",x===b));try{const rows=await getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.asc");renderFlows(rows);}catch(e){console.error(e);}}));
   document.querySelectorAll("[data-screen-side]").forEach(b=>b.addEventListener("click",()=>{state.screenSide=b.dataset.screenSide;document.querySelectorAll("[data-screen-side]").forEach(x=>x.classList.toggle("active",x===b));renderScreener();}));
   $("#screener-sort")?.addEventListener("change",renderScreener);
-  $("#screener-body")?.addEventListener("click",e=>{const tr=e.target.closest("tr[data-isin]");if(tr){const s=state.securities.find(x=>x.isin===tr.dataset.isin);if(s){$("#stock-search").value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);loadStock(s.isin);document.querySelector("#stock-lab").scrollIntoView({behavior:"smooth"});}}});
-  ["#holdings-body","#changes-body"].forEach(id=>$(id)?.addEventListener("click",e=>{const tr=e.target.closest("tr[data-isin]");if(tr){const s=state.securities.find(x=>x.isin===tr.dataset.isin);if(s){$("#stock-search").value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);loadStock(s.isin);document.querySelector("#stock-lab").scrollIntoView({behavior:"smooth"});}}}));
+  function openStockResearch(security) {
+    if(!security)return;
+    const currentPage=document.body?.dataset?.page||"home";
+    const query=encodeURIComponent(security.nse_symbol||security.isin);
+    if(currentPage==="stocks") {
+      $("#stock-search").value=(security.nse_symbol?security.nse_symbol+" — ":"")+(security.security_name||security.issuer_name||security.isin);
+      loadStock(security.isin);
+      document.querySelector("#stock-lab")?.scrollIntoView({behavior:"smooth"});
+      return;
+    }
+    window.location.href="/stocks/?symbol="+query;
+  }
+  $("#screener-body")?.addEventListener("click",e=>{
+    const tr=e.target.closest("tr[data-isin]");
+    if(tr)openStockResearch(state.securities.find(x=>x.isin===tr.dataset.isin));
+  });
+  ["#holdings-body","#changes-body","#fund-positions-body","#fund-changes-body"].forEach(id=>$(id)?.addEventListener("click",e=>{
+    const tr=e.target.closest("tr[data-isin]");
+    if(tr)openStockResearch(state.securities.find(x=>x.isin===tr.dataset.isin));
+  }));
   $("#ranking-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();const filtered=state.allTopFunds.filter(f=>(f.scheme_name||"").toLowerCase().includes(q));renderFunds(filtered);});
   $("#scheme-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();state.navFiltered=!q?state.navRows:state.navRows.filter(x=>[x.scheme_name,x.scheme_code,x.plan,x.option].some(v=>String(v||"").toLowerCase().includes(q)));state.navPage=0;renderNav();});
   $("#scheme-prev")?.addEventListener("click",()=>{state.navPage=Math.max(0,state.navPage-1);renderNav();});
