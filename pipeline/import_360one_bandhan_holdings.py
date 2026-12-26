@@ -61,23 +61,22 @@ def main():
     inserted=0; pairs=0; matched_funds=set(); unmatched=[]
     for fund in targets:
         fname=target_norm[fund["id"]]
-        best=[]
-        for (slug,period,key),rows in by_norm.items():
+        candidate_scores={}
+        for slug,period,key in by_norm:
             if period<"2023-12" or period>"2026-11": continue
             if slug=="360one" and "360one" not in fname: continue
             if slug=="bandhan" and "bandhan" not in fname: continue
             score=SequenceMatcher(None,fname,key).ratio()
-            if score>=0.90: best.append((score,slug,period,key,rows))
-        # Prefer exact match, then the uniquely strongest name match.
-        best.sort(key=lambda x:(x[0],x[2]),reverse=True)
-        if not best or (len(best)>1 and best[0][0]<best[1][0]+0.04 and best[0][3]!=best[1][3]):
+            if score>=0.90:
+                candidate_scores[(slug,key)]=max(score,candidate_scores.get((slug,key),0))
+        best=sorted([(score,slug,key) for (slug,key),score in candidate_scores.items()],reverse=True)
+        if not best or (len(best)>1 and best[0][0]<best[1][0]+0.04 and best[0][2]!=best[1][2]):
             unmatched.append(fund["scheme_name"])
             continue
-        score,slug,period,key,parsed=best[0]
+        score,slug,key=best[0]
         matched_funds.add(fund["id"])
-        grouped=defaultdict(list)
-        for row in parsed: grouped[period].append(row)
-        for period,items in grouped.items():
+        for (row_slug,period,row_key),items in sorted(by_norm.items(),key=lambda x:x[0][1]):
+            if row_slug!=slug or row_key!=key: continue
             report_month=month_end(period)
             if (fund["id"],report_month) in existing: continue
             dedup={}
@@ -105,8 +104,8 @@ def main():
                   "parser_version":PARSER,
                 })
             if not out: continue
-            for start in range(0,len(out),500):
-                sb.table("portfolio_snapshots").insert(out[start:start+500]).execute()
+            for batch_start in range(0,len(out),500):
+                sb.table("portfolio_snapshots").insert(out[batch_start:batch_start+500]).execute()
             existing.add((fund["id"],report_month))
             inserted+=len(out); pairs+=1
             print("IMPORTED",fund["scheme_name"],period,"rows",len(out),"match_score",round(score,3))
