@@ -1,0 +1,32 @@
+name: Verify live dashboard
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/index.html"
+      - "frontend/app.js"
+      - "frontend/styles.css"
+      - "frontend/smoke-test.mjs"
+      - ".github/workflows/verify-live-dashboard.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "45 6 * * *"
+permissions:
+  contents: read
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Check live Cloudflare Pages dashboard
+        env:
+          DASHBOARD_URL: https://institutional-money-tracker.pages.dev/
+        run: node frontend/smoke-test.mjs
