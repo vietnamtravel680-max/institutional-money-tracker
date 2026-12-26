@@ -57,6 +57,23 @@ try {
   console.log("LIVE_DASHBOARD_SMOKE_TEST_VERSION", "2026-12-26-5");
   console.log("HTTP_STATUS", response?.status());
   console.log("DASHBOARD_METRICS", JSON.stringify(metrics));
+  const firstFundRow = page.locator("#top-funds-body tr[data-fund-id]").first();
+  if (await firstFundRow.count()) {
+    await firstFundRow.click();
+    await page.waitForFunction(() => {
+      const name = document.querySelector("#selected-fund-name")?.textContent?.trim();
+      return name && name !== "Select a fund from the Top 100 ranking" &&
+        document.querySelectorAll("#fund-nav-chart path.series-line").length > 0;
+    }, undefined, { timeout: 90000 });
+  }
+  const fundMetrics = await page.evaluate(() => ({
+    selectedFund: document.querySelector("#selected-fund-name")?.textContent?.trim() || null,
+    fundNavPaths: document.querySelectorAll("#fund-nav-chart path.series-line").length,
+    fundAumPaths: document.querySelectorAll("#fund-aum-chart path.series-line").length,
+    fundPositionRows: document.querySelectorAll("#fund-positions-body tr").length,
+    fundChangeRows: document.querySelectorAll("#fund-changes-body tr").length
+  }));
+  console.log("FUND_DETAIL_METRICS", JSON.stringify(fundMetrics));
   console.log("PAGE_ERRORS", JSON.stringify(pageErrors));
   console.log("CONSOLE_ERRORS", JSON.stringify(consoleErrors));
   console.log("FAILED_RESPONSES", JSON.stringify(failedResponses.slice(0, 40)));
@@ -79,6 +96,7 @@ try {
   if (!metrics.aumLatest || metrics.aumLatest === "—" || metrics.aumTrendPaths < 1) throw new Error("Top 100 AUM trend did not load.");
   if (metrics.aumAmcRows < 1) throw new Error("AMC AUM concentration did not load.");
   if (metrics.stockFundChartPaths < 1) throw new Error("Monthly stock fund-exposure chart did not load.");
+  if (!fundMetrics.selectedFund || fundMetrics.fundNavPaths < 1 || fundMetrics.fundAumPaths < 1) throw new Error("Fund detail research view did not load.");
 } finally {
   await browser.close();
 }
