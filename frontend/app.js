@@ -13,6 +13,11 @@
   const holdingsAsof = document.querySelector("#holdings-asof");
   const changesBody = document.querySelector("#changes-body");
   const changesAsof = document.querySelector("#changes-asof");
+  const flowMetric = document.querySelector("#flow-date-metric");
+  const flowDateLabel = document.querySelector("#flow-date-label");
+  const flowAsOf = document.querySelector("#flow-asof");
+  const flowBody = document.querySelector("#flow-body");
+  const flowChart = document.querySelector("#flows-chart");
   const pageSize = 50;
   let rows = [];
   let filtered = [];
@@ -204,7 +209,7 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds, latestChange] = await Promise.all([
+      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds, latestChange, flowRows] = await Promise.all([
         getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
         getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
         getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
@@ -213,13 +218,15 @@
         getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1"),
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
         getAll("funds?select=id,scheme_name"),
-        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1")
+        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
+        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&market_segment=eq.NSE%2BBSE%2BMSEI&order=flow_date.desc")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
       if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
       renderTopFunds(topFunds);
+      renderFlows(flowRows);
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
         const [portfolioRows] = await Promise.all([
@@ -247,7 +254,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are loaded for 20 ranked schemes across SBI, HDFC and ICICI Prudential. SBI and HDFC have January–November 2026 history and month-on-month comparisons; ICICI Prudential's November snapshot is loaded, with earlier months still being added.";
+      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). Official NSE provisional FII/DII cash-market flows are also connected; the chart shows combined NSE+BSE+MSEI totals. The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are loaded for 20 ranked schemes across SBI, HDFC and ICICI Prudential. SBI and HDFC have January–November 2026 history and month-on-month comparisons; ICICI Prudential's November snapshot is loaded, with earlier months still being added.";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
