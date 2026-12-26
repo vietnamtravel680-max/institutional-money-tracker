@@ -99,3 +99,10 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
 .export-btn{font-size:10px;padding:8px 10px}
 @media(max-width:1100px){.compare-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}.compare-inputs .btn{justify-self:start}}
 @media(max-width:560px){.compare-inputs{grid-template-columns:1fr}.table-actions{width:100%;justify-content:space-between}}
+
+.screen-controls{display:flex;flex-direction:column;gap:8px;min-width:210px}
+.screen-investor-filter{min-width:210px}
+.screen-investor-filter label{display:block;font-size:10px;font-weight:800;color:var(--muted);margin-bottom:6px}
+.screen-investor-filter select{height:37px;width:100%;border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:0 10px;font:600 11px "DM Sans",sans-serif;color:var(--ink)}
+@media(max-width:850px){.screen-controls{display:grid;grid-template-columns:1fr 1fr;min-width:0}.screen-controls>label{grid-column:1/-1}}
+@media(max-width:560px){.screen-controls{grid-template-columns:1fr}}

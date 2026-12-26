@@ -128,6 +128,33 @@ try {
   }));
   if(fundMetrics.navLines<1 || fundMetrics.aumLines<1) throw new Error("Fund NAV/AUM charts failed.");
 
+  // Test investor-specific screener filters, then follow a company to its own page.
+  await openRoute("/screeners/","screeners","#stock-screener");
+  await page.locator("#screener-investor").selectOption("fii");
+  await page.locator('[data-screen-side="buy"]').click();
+  const fiiBuyRows=await page.locator("#screener-body tr[data-isin]").count();
+  await page.locator("#screener-investor").selectOption("mf");
+  await page.locator('[data-screen-side="all"]').click();
+  const mfRows=await page.locator("#screener-body tr[data-isin]").count();
+  const screenerCompany=page.locator("#screener-body tr[data-isin]").first();
+  if(await screenerCompany.count()){
+    await screenerCompany.click();
+    await page.waitForFunction(()=>location.pathname==="/stocks/" &&
+      document.querySelector("#selected-stock-name")?.textContent?.trim()!=="Select a stock",
+      undefined,{timeout:90000});
+  }
+
+  // Confirm a stock inside a fund's holdings table also opens the stock research page.
+  await openRoute("/funds/","funds","#fund-lab");
+  const firstFund=page.locator("#top-funds-body tr[data-fund-id]").first();
+  await firstFund.click();
+  await page.waitForFunction(()=>document.querySelectorAll("#fund-positions-body tr[data-isin]").length>0,
+    undefined,{timeout:90000});
+  await page.locator("#fund-positions-body tr[data-isin]").first().click();
+  await page.waitForFunction(()=>location.pathname==="/stocks/" &&
+    document.querySelector("#selected-stock-name")?.textContent?.trim()!=="Select a stock",
+    undefined,{timeout:90000});
+
   // Confirm each separate URL loads the correct module, with only its own data requests.
   const screenRoute=await openRoute("/screeners/","screeners","#stock-screener");
   const screenRows=await page.locator("#screener-body tr").count();
@@ -154,13 +181,15 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-26-7");
+  console.log("SMOKE_TEST_VERSION","2026-12-26-8");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
   console.log("STOCK_CSV",stockCsv.suggestedFilename());
   console.log("FUND_METRICS",JSON.stringify(fundMetrics));
   console.log("SCREEN_ROWS",screenRows);
+  console.log("FII_INCREASED_SCREEN_ROWS",fiiBuyRows);
+  console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
   console.log("PORTFOLIO_ROWS",portfolioRows);
   console.log("AUM_METRICS",JSON.stringify(aumMetrics));
   console.log("FLOWS_LINES",flowLines);
