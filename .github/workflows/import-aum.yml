@@ -2,6 +2,13 @@ name: Import AMFI scheme-wise AUM
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-aum.yml"
+      - "pipeline/aum.py"
+      - "pipeline/requirements.txt"
+      - "supabase/migrations/20261226_add_scheme_aum_history.sql"
 
 permissions:
   contents: read
