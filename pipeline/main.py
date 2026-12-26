@@ -1,7 +1,7 @@
 """Daily AMFI NAV ingestion into Supabase.
 
-This first production adapter imports official AMFI scheme/NAV records only.
-It deliberately does not invent AUM, category, or return figures.
+Imports official AMFI scheme/NAV records. This adapter does not fabricate
+AUM, fund categories, or performance figures.
 """
 from __future__ import annotations
 
@@ -18,30 +18,39 @@ BATCH_SIZE = 500
 
 
 def parse_amfi_nav(text: str):
+    """Parse the current 8-column AMFI NAVAll.txt format.
+
+    Current fields:
+    scheme code; ISIN growth/payout; ISIN reinvestment; scheme name;
+    plan; option; NAV; date.
+    """
     records = []
     for raw_line in text.splitlines():
         parts = [part.strip() for part in raw_line.split(";")]
-        if len(parts) < 6 or not parts[0].isdigit():
+        if len(parts) < 8 or not parts[0].isdigit():
             continue
         try:
             scheme_code = parts[0]
-            scheme_name = parts[3]
-            nav = Decimal(parts[4])
-            nav_date = datetime.strptime(parts[5], "%d-%b-%Y").date().isoformat()
+            nav = Decimal(parts[6].replace(",", ""))
+            nav_date = datetime.strptime(parts[7], "%d-%b-%Y").date().isoformat()
         except (ValueError, InvalidOperation, IndexError):
             continue
-        if not scheme_name or nav < 0:
+
+        scheme_name = parts[3]
+        if not scheme_name or not nav.is_finite() or nav < 0:
             continue
         records.append({
             "scheme_code": scheme_code,
             "scheme_name": scheme_name,
+            "plan": parts[4] or None,
+            "option": parts[5] or None,
             "nav": str(nav),
             "nav_date": nav_date,
-            "isin_growth": parts[1] or None,
-            "isin_reinvestment": parts[2] or None,
+            "isin_growth": None if parts[1] in ("", "-") else parts[1],
+            "isin_reinvestment": None if parts[2] in ("", "-") else parts[2],
             "source_url": AMFI_NAV_URL,
         })
-    # AMFI can list multiple plan variants. Keep each scheme code once per file.
+
     unique = {}
     for record in records:
         unique[(record["scheme_code"], record["nav_date"])] = record
@@ -65,19 +74,20 @@ def main():
 
     started = datetime.now(timezone.utc).isoformat()
     client = create_client(supabase_url, supabase_key)
-
     response = requests.get(
         AMFI_NAV_URL,
-        headers={"User-Agent": "InstitutionalMoneyTracker/1.0 contact: project owner"},
+        headers={"User-Agent": "InstitutionalMoneyTracker/1.0"},
         timeout=60,
     )
     response.raise_for_status()
     response.encoding = "utf-8"
     records = parse_amfi_nav(response.text)
     if not records:
-        raise RuntimeError("AMFI response was received but no valid NAV records were parsed.")
+        raise RuntimeError(
+            "AMFI response received, but no valid rows matched the current "
+            "8-column format. No data was written."
+        )
 
-    # Upsert the scheme master without fabricating category/AUM/performance.
     funds = [{
         "scheme_code": r["scheme_code"],
         "scheme_name": r["scheme_name"],
@@ -90,6 +100,8 @@ def main():
         "scheme_code": r["scheme_code"],
         "nav_date": r["nav_date"],
         "nav": r["nav"],
+        "plan": r["plan"],
+        "option": r["option"],
         "isin_growth": r["isin_growth"],
         "isin_reinvestment": r["isin_reinvestment"],
         "source_url": r["source_url"],
@@ -105,7 +117,7 @@ def main():
         "status": "SUCCESS",
         "source": "AMFI_NAV",
         "records_inserted": len(nav_rows),
-        "message": "Imported official AMFI NAV records; AUM/category/returns not inferred.",
+        "message": "Imported AMFI NAV snapshot; no AUM/category/returns inferred.",
     }).execute()
     print(f"Successfully imported {len(nav_rows)} AMFI NAV records.")
 
