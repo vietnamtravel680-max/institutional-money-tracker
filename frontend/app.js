@@ -9,6 +9,8 @@
   const pageEl = document.querySelector("#scheme-page");
   const topFundsBody = document.querySelector("#top-funds-body");
   const rankingAsof = document.querySelector("#ranking-asof");
+  const holdingsBody = document.querySelector("#holdings-body");
+  const holdingsAsof = document.querySelector("#holdings-asof");
   const pageSize = 50;
   let rows = [];
   let filtered = [];
@@ -84,6 +86,32 @@
     if (rankingAsof) rankingAsof.textContent = items[0]?.ranking_date ? "Ranking date: " + items[0].ranking_date : "Ranking updated";
   }
 
+  function renderHoldings(holdings, fundRows, reportDate) {
+    if (!holdingsBody) return;
+    holdingsBody.replaceChildren();
+    const fundNames = new Map(fundRows.map(f => [f.id, f.scheme_name]));
+    const grouped = new Map();
+    for (const item of holdings) {
+      if (!item.isin || !item.isin.startsWith("INE")) continue;
+      const key = item.isin;
+      if (!grouped.has(key)) grouped.set(key, {isin:key, name:item.security_name_raw, value:0, funds:new Set()});
+      const g = grouped.get(key);
+      g.value += Number(item.market_value_inr || 0);
+      g.funds.add(fundNames.get(item.fund_id) || "SBI scheme");
+    }
+    const items = [...grouped.values()].sort((x,y) => y.value-x.value).slice(0,25);
+    if (!items.length) {
+      const tr=document.createElement("tr"); const td=cell("No listed-equity holdings found for this report."); td.colSpan=4; td.className="empty"; tr.appendChild(td); holdingsBody.appendChild(tr);
+    } else {
+      for (const item of items) {
+        const tr=document.createElement("tr");
+        tr.append(cell(item.name),cell(item.funds.size),cell((item.value/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})),cell([...item.funds].sort().join(", ")));
+        holdingsBody.appendChild(tr);
+      }
+    }
+    if (holdingsAsof) holdingsAsof.textContent = reportDate ? "Portfolio date: " + reportDate : "No portfolio snapshot yet";
+  }
+
   function render() {
     if (!tbody) return;
     tbody.replaceChildren();
@@ -137,7 +165,7 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport] = await Promise.all([
+      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds] = await Promise.all([
         getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
         getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
         getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
@@ -150,6 +178,15 @@
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
       if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
       renderTopFunds(topFunds);
+      if (latestPortfolio.length) {
+        const reportDate = latestPortfolio[0].report_month;
+        const [portfolioRows] = await Promise.all([
+          getAll("portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct,report_month&report_month=eq." + reportDate)
+        ]);
+        renderHoldings(portfolioRows, portfolioFunds, reportDate);
+      } else {
+        renderHoldings([], portfolioFunds, null);
+      }
       const names = new Map(funds.map(f => [f.scheme_code, f.scheme_name]));
       rows = navs.map(n => ({
         ...n,
@@ -161,7 +198,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. Monthly portfolio holdings and institutional flows are still being built.";
+      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. SBI November 2026 holdings are now loaded for six ranked SBI schemes as a pilot; other AMCs and month-on-month changes are still being added.";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
