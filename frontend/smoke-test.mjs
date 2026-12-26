@@ -53,6 +53,7 @@ try {
     };
   });
   // Includes the quarterly ownership panel after its NSE importer has populated the database.
+  console.log("LIVE_DASHBOARD_SMOKE_TEST_VERSION", "2026-12-26-3");
   console.log("DASHBOARD_METRICS", JSON.stringify(metrics));
   console.log("PAGE_ERRORS", JSON.stringify(pageErrors));
   console.log("CONSOLE_ERRORS", JSON.stringify(consoleErrors));
