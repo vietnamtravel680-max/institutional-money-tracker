@@ -78,16 +78,17 @@
     $("#selected-stock-name").textContent="Select a stock"; $("#selected-stock-symbol").textContent="—";
     $("#selected-stock-meta").textContent=message||"Quarterly NSE shareholding-pattern disclosures";
     $("#selected-stock-date").textContent="No selected company";
-    ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
-    emptyRow($("#stock-history-body"),10,message||"No quarterly disclosures found.");
+    ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-fii-value","stock-dii-value","stock-price-date","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
+    emptyRow($("#stock-history-body"),14,message||"No quarterly disclosures found.");
     emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
-    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
+    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
   }
   function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
-  function groupDisclosureRows(rows) {
+  function groupDisclosureRows(rows, prices) {
     const map=new Map();
     rows.forEach(r=>{if(!map.has(r.quarter_end))map.set(r.quarter_end,{date:r.quarter_end});map.get(r.quarter_end)[r.investor_type]=r;});
     const all=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date));
+    const priceByQuarter=new Map((prices||[]).map(p=>[p.quarter_end,p]));
     return all.map((q,i)=>{
       const prev=all[i-1]||{};
       const delta=(now,old,key)=>now&&old&&now[key]!=null&&old[key]!=null?Number(now[key])-Number(old[key]):null;
@@ -96,12 +97,15 @@
       q.fiiDelta=delta(q.FII,prev.FII,"shares_held");q.diiDelta=delta(q.DII,prev.DII,"shares_held");
       q.fiiPp=delta(q.FII,prev.FII,"holding_pct");q.diiPp=delta(q.DII,prev.DII,"holding_pct");
       q.netDelta=q.fiiDelta==null||q.diiDelta==null?null:q.fiiDelta+q.diiDelta;
+      const price=priceByQuarter.get(q.date);q.price=price?Number(price.close_price):null;q.priceDate=price?.price_date||null;
+      q.fiiValue=q.fiiShares!=null&&q.price>0?q.fiiShares*q.price:null;q.diiValue=q.diiShares!=null&&q.price>0?q.diiShares*q.price:null;
+      q.fiiValueCr=q.fiiValue==null?null:q.fiiValue/1e7;q.diiValueCr=q.diiValue==null?null:q.diiValue/1e7;
       q.source=q.FII?.source_url||q.DII?.source_url||q.MUTUAL_FUND?.source_url||null;
       return q;
     });
   }
-  function renderStockHistory(rows, security) {
-    const grouped=groupDisclosureRows(rows);
+  function renderStockHistory(rows, security, prices) {
+    const grouped=groupDisclosureRows(rows,prices);
     const latest=grouped[grouped.length-1],previous=grouped[grouped.length-2];
     if(!latest){setStockEmpty("No quarterly shareholding-pattern disclosures were found for this tracked equity.");return;}
     const cut=getRangeCutoff(state.stockRange),visible=grouped.filter(q=>!cut||q.date>=cut);
@@ -112,6 +116,9 @@
     $("#stock-fii-pct").textContent=pct(latest.fiiPct);$("#stock-dii-pct").textContent=pct(latest.diiPct);
     $("#stock-fii-shares").textContent=sharesCr(latest.fiiShares);$("#stock-dii-shares").textContent=sharesCr(latest.diiShares);
     $("#stock-mf-pct").textContent=pct(latest.mfPct);
+    $("#stock-fii-value").textContent=latest.fiiValue==null?"—":moneyCr(latest.fiiValue)+" Cr";
+    $("#stock-dii-value").textContent=latest.diiValue==null?"—":moneyCr(latest.diiValue)+" Cr";
+    $("#stock-price-date").textContent=latest.priceDate?"Price as of "+dateLabel(latest.priceDate):"Quarter close price unavailable";
     $("#stock-fii-change").textContent=previous&&latest.fiiPp!=null?"Quarter change "+pp(latest.fiiPp):"Latest disclosed stake";
     $("#stock-dii-change").textContent=previous&&latest.diiPp!=null?"Quarter change "+pp(latest.diiPp):"Includes mutual funds";
     $("#stock-fii-shares-change").textContent=latest.fiiDelta==null?"Reported share count":"Δ "+sharesCr(latest.fiiDelta)+" vs prior";
@@ -122,11 +129,11 @@
     $("#stock-net-change").textContent=latest.netDelta==null?"—":(latest.netDelta>0?"+":"")+sharesCr(latest.netDelta);
     $("#stock-history-count").textContent=visible.length+" quarters";
     const body=$("#stock-history-body");body.replaceChildren();
-    if(!visible.length)emptyRow(body,10,"No records in the selected time range.");
+    if(!visible.length)emptyRow(body,14,"No records in the selected time range.");
     [...visible].reverse().forEach(q=>{
       const source=document.createElement("a");source.className="source-link";source.href=q.source||"#";source.target="_blank";source.rel="noopener";source.textContent=q.source?"Open filing ↗":"—";
       const deltaText=v=>v==null?"—":(v>0?"+":"")+fmt(v,0);
-      appendRow(body,[dateLabel(q.date),pct(q.fiiPct),fmt(q.fiiShares,0),deltaText(q.fiiDelta),pct(q.diiPct),fmt(q.diiShares,0),deltaText(q.diiDelta),pct(q.mfPct),deltaText(q.netDelta),source]);
+      appendRow(body,[dateLabel(q.date),dateLabel(q.priceDate),fmt(q.price,2),pct(q.fiiPct),fmt(q.fiiShares,0),deltaText(q.fiiDelta),q.fiiValue==null?"—":moneyCr(q.fiiValue),pct(q.diiPct),fmt(q.diiShares,0),deltaText(q.diiDelta),q.diiValue==null?"—":moneyCr(q.diiValue),pct(q.mfPct),deltaText(q.netDelta),source]);
     });
     const dates=visible.map(q=>q.date);
     drawLineChart("stock-ownership-chart",dates,[
@@ -138,6 +145,11 @@
       {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiShares==null?null:Number(q.fiiShares)/1e7)},
       {name:"Total DII",color:"#159b82",values:visible.map(q=>q.diiShares==null?null:Number(q.diiShares)/1e7)}
     ],{valueFormat:v=>Number(v).toFixed(1)});
+    drawLineChart("stock-value-chart",dates,[
+      {name:"FII / FPI position value",color:"#3978d7",values:visible.map(q=>q.fiiValueCr)},
+      {name:"Total DII position value",color:"#159b82",values:visible.map(q=>q.diiValueCr)}
+    ],{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
+    $("#stock-value-note").textContent="Position value = reported institutional shares × NSE close on or before quarter end. Latest price date: "+(latest.priceDate?dateLabel(latest.priceDate):"not available")+". This is not quarterly net buying/selling.";
     $("#ownership-chart-note").textContent=visible.length+" reported quarters shown · history in database: "+dateLabel(grouped[0].date)+" to "+dateLabel(grouped[grouped.length-1].date);
   }
   async function loadStock(isin) {
@@ -146,12 +158,12 @@
     $("#selected-stock-name").textContent=security.security_name||"Loading stock…";
     $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
     $("#selected-stock-meta").textContent="Loading published disclosures and fund portfolios…";
-    emptyRow($("#stock-history-body"),10,"Loading quarterly disclosure history…");
+    emptyRow($("#stock-history-body"),14,"Loading quarterly disclosure history…");
     try{
       const rawPath="shareholding_disclosures?select=issuer_isin,issuer_name,quarter_end,investor_type,shares_held,holding_pct,source_url&issuer_isin=eq."+encodeURIComponent(isin)+"&order=quarter_end.asc";
-      const raw=await getAll(rawPath);renderStockHistory(raw,security);
+      const [raw,prices]=await Promise.all([getAll(rawPath),getAll("security_quarter_prices?select=quarter_end,price_date,close_price,source_url&isin=eq."+encodeURIComponent(isin)+"&order=quarter_end.asc")]);renderStockHistory(raw,security,prices);
       await loadStockPortfolios(security);
-    }catch(err){console.error(err);$("#selected-stock-meta").textContent="Could not load stock data: "+err.message;emptyRow($("#stock-history-body"),10,"The stock history query failed. Check the data connection.");}
+    }catch(err){console.error(err);$("#selected-stock-meta").textContent="Could not load stock data: "+err.message;emptyRow($("#stock-history-body"),14,"The stock history query failed. Check the data connection.");}
   }
   async function loadStockPortfolios(security) {
     const from=getRangeCutoff(state.stockRange);
