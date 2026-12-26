@@ -129,7 +129,9 @@ def main():
         securities.extend(x for x in batch if x.get("nse_symbol") and x.get("isin") and x.get("instrument_type")=="EQUITY")
         if len(batch)<1000: break
     by_symbol={x["nse_symbol"].strip().upper():x for x in securities}
-    if not by_symbol: raise RuntimeError("No NSE-listed equity securities are mapped yet.")
+    if len(by_symbol) < 1000:
+        raise RuntimeError("NSE equity universe unexpectedly small; refusing a partial ownership backfill.")
+    print("NSE_EQUITY_UNIVERSE_FOR_OWNERSHIP_BACKFILL", len(by_symbol))
 
     session=requests.Session()
     warm=session.get(PAGE,headers=HEADERS,timeout=45);warm.raise_for_status()
