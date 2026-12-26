@@ -283,7 +283,7 @@
         holdingsFundCount = Number(coverageRows[0]?.fund_count || 0);
         renderHoldings(portfolioRows, reportDate);
       } else {
-        renderHoldings([], portfolioFunds, null);
+        renderHoldings([], null);
       }
       if (Array.isArray(latestChange) && latestChange.length) {
         const changeDate = latestChange[0].report_month;
@@ -295,7 +295,7 @@
         changesFundCount = Number(coverageRows[0]?.fund_count || 0);
         renderChanges(changeRows, changeDate);
       } else {
-        renderChanges([], portfolioFunds, null);
+        renderChanges([], null);
       }
       const names = new Map(funds.map(f => [f.scheme_code, f.scheme_name]));
       rows = navs.map(n => ({
