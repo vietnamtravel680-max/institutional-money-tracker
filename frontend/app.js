@@ -175,7 +175,7 @@
     state.stockHistoryRows=rows||[];state.stockPriceRows=prices||[];
     const grouped=groupDisclosureRows(rows,prices);
     const latest=grouped[grouped.length-1],previous=grouped[grouped.length-2];
-    if(!latest){setStockEmpty("No quarterly shareholding-pattern disclosures were found for this tracked equity.");return;}
+    if(!latest){setStockEmpty("No stock-level filing is currently matched for this equity. Ownership is unknown here, not zero.");return;}
     const cut=getRangeCutoff(state.stockRange),visible=grouped.filter(q=>!cut||q.date>=cut);
     $("#selected-stock-name").textContent=security.security_name||security.issuer_name||"Tracked stock";
     $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
@@ -192,7 +192,8 @@
     $("#stock-dii-change").textContent=previous&&latest.diiPp!=null?"Latest disclosure change "+pp(latest.diiPp):"Includes mutual funds";
     $("#stock-fii-shares-change").textContent=latest.fiiDelta==null?"Reported share count":"Δ "+sharesCr(latest.fiiDelta)+" vs prior";
     $("#stock-dii-shares-change").textContent=latest.diiDelta==null?"Reported share count":"Δ "+sharesCr(latest.diiDelta)+" vs prior";
-    $("#stock-mf-change").textContent=latest.mfPct==null?"No separate MF fact in this filing":"Subset of total DII";
+    const mfShareOfDii=latest.mfShares!=null&&latest.diiShares>0?(latest.mfShares/latest.diiShares)*100:null;
+    $("#stock-mf-change").textContent=mfShareOfDii==null?"MF subset not separately disclosed":"MF = "+fmt(mfShareOfDii,1)+"% of total DII shares";
     const signedCr=v=>v==null?"—":(v>0?"+":"")+fmt(v,1)+" Cr";
     $("#stock-fii-net").textContent=signedCr(latest.fiiDeltaValueCr);
     $("#stock-dii-net").textContent=signedCr(latest.diiDeltaValueCr);
@@ -691,7 +692,7 @@
       }
       setStatus("ok","Live data connected");
       if(isHome)$("#dashboard-state").textContent="Institutional research data ready";
-      if(isStocks)$("#stock-universe-note").textContent=state.securities.length+" NSE equity securities · stock disclosure histories and monthly fund portfolio data";
+      if(isStocks)$("#stock-universe-note").textContent=state.securities.length+" NSE EQ securities · "+ownership.length+" with latest FII/DII filing · other stocks have no matched disclosure yet";
       if(isFunds)$("#fund-universe-note").textContent=state.allTopFunds.length+" ranked schemes · select a fund to open its research view";
       if(isScreeners)$("#screener-period").textContent=state.screenRows.length+" stocks with comparable disclosure changes · rupee-equivalent values require matched quarter-end NSE closes";
       if(isMethodology)$("#dashboard-state").textContent="Source and calculation definitions";
