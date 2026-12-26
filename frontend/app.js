@@ -267,17 +267,19 @@
     if(!holders.length)emptyRow(body,3,"No current Top 100 funds reported this stock in the latest portfolio month.");
   }
   function renderScreener() {
-    const sort=$("#screener-sort")?.value||"net", rows=state.screenRows.slice();
+    const sort=$("#screener-sort")?.value||"net_value", rows=state.screenRows.slice();
     rows.sort((a,b)=>Number(b[sort]??-Infinity)-Number(a[sort]??-Infinity));
-    const filtered=rows.filter(x=>state.screenSide==="all"||(state.screenSide==="buy"?x.net>0:x.net<0));
+    const filtered=rows.filter(x=>state.screenSide==="all"||(state.screenSide==="buy"?(x.netValue??x.net)>0:(x.netValue??x.net)<0));
     const body=$("#screener-body");body.replaceChildren();
-    if(!filtered.length){emptyRow(body,7,"No comparable quarterly ownership change is available.");return;}
+    if(!filtered.length){emptyRow(body,9,"No comparable shareholding change is available for this reporting month.");return;}
     filtered.slice(0,100).forEach(x=>{
-      const tr=appendRow(body,[x.name,pp(x.fii),pp(x.dii),pp(x.net),pct(x.latestFii),pct(x.latestDii),dateLabel(x.quarter)]);
+      const crValue=v=>v==null?"—":(v>0?"+":"")+fmt(v,1);
+      const tr=appendRow(body,[x.name,pp(x.fii),crValue(x.fiiValue),pp(x.dii),crValue(x.diiValue),crValue(x.netValue),pct(x.latestFii),pct(x.latestDii),dateLabel(x.quarter)]);
+      if(x.netValue!=null)tr.classList.add(x.netValue>=0?"positive":"negative");
       tr.className="stock-row";tr.dataset.isin=x.isin;
     });
     const quarters=[...new Set(filtered.map(x=>x.quarter))].sort();
-    $("#screener-period").textContent=quarters.length?"Latest comparable quarter: "+dateLabel(quarters[quarters.length-1])+" · "+filtered.length+" stocks":"No comparable quarter";
+    $("#screener-period").textContent=quarters.length?"Latest comparable disclosure month: "+dateLabel(quarters[quarters.length-1])+" · "+filtered.length+" stocks. ₹ equivalents use the reporting-month close.":"No comparable disclosure month";
   }
   function renderFunds(items) {
     const body=$("#top-funds-body");body.replaceChildren();
@@ -538,6 +540,9 @@
         const latest=ownership.find(x=>x.issuer_isin===c.issuer_isin),sec=state.securityByIsin.get(c.issuer_isin);
         return {isin:c.issuer_isin,name:(sec&&(sec.security_name||sec.issuer_name))||c.issuer_name||latest?.issuer_name||c.issuer_isin,
           fii:Number(c.fii_change_pp||0),dii:Number(c.dii_change_pp||0),net:Number(c.fii_change_pp||0)+Number(c.dii_change_pp||0),
+          fiiValue:c.fii_change_value_inr==null?null:Number(c.fii_change_value_inr)/1e7,
+          diiValue:c.dii_change_value_inr==null?null:Number(c.dii_change_value_inr)/1e7,
+          netValue:c.net_change_value_inr==null?null:Number(c.net_change_value_inr)/1e7,
           latestFii:latest?.fii_pct??null,latestDii:latest?.dii_pct??null,quarter:c.latest_quarter};
       }).filter(x=>x.isin&&Number.isFinite(x.net));
       renderScreener();
