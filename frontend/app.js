@@ -50,9 +50,9 @@
 
   function axisMonthLabel(label) {
     const value=String(label||"");
-    const match=value.match(/(?:\\d{1,2}\\s+)?([A-Za-z]{3})\\s+(\\d{4})/);
+    const match=value.match(/(?:\d{1,2}\s+)?([A-Za-z]{3})\\s+(\d{4})/);
     if(match)return match[1]+" '"+match[2].slice(-2);
-    const iso=value.match(/(\\d{4})-(\\d{2})-(\\d{2})/);
+    const iso=value.match(/(\\d{4})-(\d{2})-(\\d{2})/);
     if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,1);return d.toLocaleDateString("en-IN",{month:"short"})+" '"+iso[1].slice(-2);}
     return value;
   }
