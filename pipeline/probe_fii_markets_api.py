@@ -8,6 +8,9 @@ for path in [
  "/market-fii-dii-flow?from=2026-12-24&to=2026-12-24",
  "/market-fii-dii-flow?limit=10",
  "/fii-dii?from=2026-12-24&to=2026-12-24",
+ "/fii-dii/daily?from=2026-12-01&to=2026-12-24",
+ "/fpi/daily?from=2026-12-01&to=2026-12-24",
+ "/dii/categories?from=2026-12-01&to=2026-12-24",
  "/latest",
 ]:
  try:
