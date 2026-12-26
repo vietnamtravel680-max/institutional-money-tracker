@@ -45,7 +45,7 @@ def download_database(session,url,path):
 
 def last_36_months_cutoff():
     today=date.today()
-    month_index=today.year*12+today.month-1-35
+    month_index=today.year*12+today.month-1-36
     return date(month_index//12,month_index%12+1,1).isoformat()
 
 def month_end(period):
