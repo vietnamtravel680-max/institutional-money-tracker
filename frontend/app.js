@@ -270,18 +270,18 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds, latestChange, flowRows] = await Promise.all([
-        getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
+      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows] = await Promise.all([
+        getAll("funds?select=id,scheme_code,scheme_name&order=scheme_code.asc"),
         getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
         getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
         getAll("funds?select=scheme_code&ranking_date=not.is.null"),
         getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1"),
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
-        getAll("funds?select=id,scheme_name"),
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
         getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc")
       ]);
+      const portfolioFunds = funds.map(f => ({id:f.id,scheme_name:f.scheme_name}));
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
