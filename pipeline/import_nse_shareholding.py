@@ -1,10 +1,10 @@
-"""Import quarterly stock-level FII/DII ownership from NSE's shareholding XBRL filings."""
+"""Bulk-import the latest two NSE shareholding-pattern periods for Top100-held NSE stocks."""
 from __future__ import annotations
-import os, re, time, xml.etree.ElementTree as ET
+import os, time, requests, xml.etree.ElementTree as ET
 from collections import defaultdict
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, timedelta
 from dateutil import parser as dateparser
-import requests
 from supabase import create_client
 
 BASE="https://www.nseindia.in"
@@ -20,11 +20,15 @@ NS_XBRL="{http://www.xbrl.org/2003/instance}"
 NS_DIM="{http://xbrl.org/2006/xbrldi}"
 SHARES_TAG="NumberOfShares"
 PCT_TAG="ShareholdingAsAPercentageOfTotalNumberOfShares"
-MEMBERS={"InstitutionsForeignMember":"FII","InstitutionsDomesticMember":"DII"}
+MEMBERS={
+ "InstitutionsForeignMember":"FII",
+ "InstitutionsDomesticMember":"DII",
+ "MutualFundsOrUTIMember":"MUTUAL_FUND",
+}
 
 def local(tag): return tag.rsplit("}",1)[-1]
 
-def parse_xbrl(xml_bytes, quarter_end):
+def parse_xbrl(xml_bytes, report_date):
     root=ET.fromstring(xml_bytes)
     contexts={}
     for ctx in root.iter(NS_XBRL+"context"):
@@ -35,40 +39,59 @@ def parse_xbrl(xml_bytes, quarter_end):
     for el in root.iter():
         tag=local(el.tag)
         if tag not in {SHARES_TAG,PCT_TAG}: continue
-        cref=el.attrib.get("contextRef")
-        members=contexts.get(cref,[])
-        # Use only the aggregate category context, not overlapping sub-category rows.
+        members=contexts.get(el.attrib.get("contextRef"),[])
         if len(members)!=1 or members[0] not in MEMBERS: continue
         try: value=float((el.text or "").strip())
         except (ValueError,TypeError): continue
         investor=MEMBERS[members[0]]
-        key="shares_held" if tag==SHARES_TAG else "holding_pct"
-        values[investor][key]=value
+        values[investor]["shares_held" if tag==SHARES_TAG else "holding_pct"]=value
     out=[]
     for investor,vals in values.items():
         if "shares_held" not in vals or "holding_pct" not in vals: continue
         pct=vals["holding_pct"]*100 if abs(vals["holding_pct"])<=1.5 else vals["holding_pct"]
-        out.append({"quarter_end":quarter_end,"investor_type":investor,
+        out.append({"quarter_end":report_date,"investor_type":investor,
                     "shares_held":vals["shares_held"],"holding_pct":pct})
     return out
 
-def latest_filing(session,symbol):
-    params={"index":"equities","symbol":symbol}
+def parse_date_field(raw):
+    try: return dateparser.parse(raw,dayfirst=True).date()
+    except Exception: return None
+
+def get_bulk_filings(session, from_date, to_date):
+    params={"index":"equities","from_date":from_date.strftime("%d-%m-%Y"),"to_date":to_date.strftime("%d-%m-%Y")}
+    r=session.get(API,params=params,headers=HEADERS,timeout=120)
+    r.raise_for_status()
+    data=r.json()
+    if not isinstance(data,list): raise RuntimeError(f"Unexpected NSE bulk response: {type(data)}")
+    return data,r.url
+
+def download_xbrl(url):
+    h={**HEADERS,"Accept":"application/xml,text/xml,*/*"}
+    last=None
     for attempt in range(4):
-        r=session.get(API,params=params,headers=HEADERS,timeout=35)
-        if r.status_code in (403,429,500,502,503,504):
-            time.sleep(1.5*(attempt+1)); continue
-        r.raise_for_status()
-        data=r.json()
-        if not isinstance(data,list): raise RuntimeError(f"Unexpected NSE response for {symbol}: {type(data)}")
-        candidates=[]
-        for item in data:
-            raw=item.get("date") or item.get("broadcastDate") or ""
-            try: d=dateparser.parse(raw,dayfirst=True).date()
-            except Exception: continue
-            if item.get("xbrl"): candidates.append((d,item))
-        return max(candidates,key=lambda x:x[0]) if candidates else (None,None)
-    raise RuntimeError(f"NSE rate/error response after retries for {symbol}")
+        try:
+            r=requests.get(url,headers=h,timeout=(30,90))
+            if r.status_code in (403,429,500,502,503,504):
+                time.sleep(1.0*(attempt+1)); continue
+            r.raise_for_status()
+            return r.content
+        except Exception as exc:
+            last=exc
+            time.sleep(0.7*(attempt+1))
+    raise RuntimeError(f"XBRL download failed: {last}")
+
+def process_item(item, security):
+    url=item.get("xbrl")
+    if not url: return []
+    d=parse_date_field(item.get("date",""))
+    if not d: return []
+    content=download_xbrl(url)
+    parsed=parse_xbrl(content,d.isoformat())
+    return [{
+      "issuer_isin":security["isin"],
+      "issuer_name":security.get("security_name") or item.get("name") or item.get("symbol"),
+      **row,"source_url":url,
+    } for row in parsed]
 
 def main():
     sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
@@ -77,52 +100,49 @@ def main():
         batch=sb.table("securities").select("isin,security_name,nse_symbol").range(start,start+999).execute().data or []
         securities.extend(x for x in batch if x.get("nse_symbol") and x.get("isin"))
         if len(batch)<1000: break
-    # Fetch once per symbol; retain every mapped ISIN for that symbol.
-    by_symbol=defaultdict(list)
-    for s in securities: by_symbol[s["nse_symbol"].strip().upper()].append(s)
+    by_symbol={x["nse_symbol"].strip().upper():x for x in securities}
+    if not by_symbol: raise RuntimeError("No NSE-listed holdings securities are mapped yet.")
     session=requests.Session()
     warm=session.get(PAGE,headers=HEADERS,timeout=45); warm.raise_for_status()
-    all_rows=[]; success=0; empty=0; failed=[]
-    symbols=sorted(by_symbol)
-    print("NSE_SYMBOLS_TO_CHECK",len(symbols))
-    for idx,symbol in enumerate(symbols,1):
-        try:
-            d,item=latest_filing(session,symbol)
-            if not item:
-                empty+=1
-                continue
-            xurl=item["xbrl"]
-            xr=session.get(xurl,headers={**HEADERS,"Accept":"application/xml,text/xml,*/*"},timeout=60)
-            xr.raise_for_status()
-            rows=parse_xbrl(xr.content,d.isoformat())
-            if not rows:
-                empty+=1
-                continue
-            for security in by_symbol[symbol]:
-                for row in rows:
-                    all_rows.append({
-                      "issuer_isin":security["isin"],
-                      "issuer_name":security.get("security_name") or symbol,
-                      **row,"source_url":xurl,
-                    })
-            success+=1
-        except Exception as exc:
-            failed.append((symbol,str(exc)[:250]))
-        if idx%25==0:
-            print("PROGRESS",idx,"/",len(symbols),"parsed",success,"empty",empty,"failed",len(failed))
-        time.sleep(0.18)
-    # Deduplicate the table's declared primary key before upsert.
+    today=date.today()
+    raw,source_url=get_bulk_filings(session,today-timedelta(days=210),today)
+    by_symbol_date=defaultdict(dict)
+    for item in raw:
+        symbol=(item.get("symbol") or "").strip().upper()
+        if symbol not in by_symbol or not item.get("xbrl"): continue
+        d=parse_date_field(item.get("date",""))
+        if not d: continue
+        old=by_symbol_date[symbol].get(d.isoformat())
+        if old is None:
+            by_symbol_date[symbol][d.isoformat()]=item
+        else:
+            old_date=parse_date_field(old.get("broadcastDate","")) or date.min
+            new_date=parse_date_field(item.get("broadcastDate","")) or date.min
+            if new_date>=old_date: by_symbol_date[symbol][d.isoformat()]=item
+    selected=[]
+    for symbol,records in by_symbol_date.items():
+        for report_date,item in sorted(records.items(),reverse=True)[:2]:
+            selected.append((symbol,report_date,item,by_symbol[symbol]))
+    print("BULK_API",source_url,"records",len(raw),"symbols_matched",len(by_symbol_date),"filings_selected",len(selected))
+    rows=[]; failures=[]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures={pool.submit(process_item,item,security):(symbol,report_date) for symbol,report_date,item,security in selected}
+        for idx,future in enumerate(as_completed(futures),1):
+            symbol,report_date=futures[future]
+            try: rows.extend(future.result())
+            except Exception as exc: failures.append((symbol,report_date,str(exc)[:200]))
+            if idx%100==0: print("XBRL_PROGRESS",idx,"/",len(selected),"rows",len(rows),"failures",len(failures))
     unique={}
-    for row in all_rows:
-        unique[(row["issuer_name"],row["quarter_end"],row["investor_type"])]=row
-    rows=list(unique.values())
-    if rows:
-        for start in range(0,len(rows),500):
-            sb.table("shareholding_disclosures").upsert(
-              rows[start:start+500],on_conflict="issuer_name,quarter_end,investor_type"
-            ).execute()
-    print("RESULT",{"symbols_checked":len(symbols),"issuers_parsed":success,
-                    "empty_or_no_aggregate":empty,"failed":len(failed),
-                    "rows_upserted":len(rows),"failures_sample":failed[:30]})
+    for row in rows:
+        unique[(row["issuer_isin"],row["quarter_end"],row["investor_type"])]=row
+    values=list(unique.values())
+    for start in range(0,len(values),500):
+        sb.table("shareholding_disclosures").upsert(
+          values[start:start+500],on_conflict="issuer_name,quarter_end,investor_type"
+        ).execute()
+    print("RESULT",{"mapped_symbols":len(by_symbol),"symbols_with_filings":len(by_symbol_date),
+                    "filings_selected":len(selected),"rows_upserted":len(values),
+                    "quarters":sorted({x["quarter_end"] for x in values}),
+                    "failures":len(failures),"failure_sample":failures[:25]})
 
 if __name__=="__main__": main()
