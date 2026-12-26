@@ -20,7 +20,9 @@ try {
   await page.waitForFunction(() => {
     const top = document.querySelector("#ranked-fund-metric")?.textContent?.trim();
     const schemes = document.querySelector("#live-scheme-total")?.textContent?.trim();
-    return top && top !== "—" && schemes && schemes !== "—";
+    const navLabel = document.querySelector("#nav-asof")?.textContent?.trim() || "";
+    const count = Number(String(schemes || "").replace(/,/g, ""));
+    return top && top !== "—" && count >= 5000 && navLabel.includes("per-scheme latest dates shown");
   }, undefined, { timeout: 120000 });
 
   // Give the holdings and flows panels time to finish their independent requests.
