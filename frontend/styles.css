@@ -76,3 +76,5 @@ body[data-page="screeners"] #stock-screener,body[data-page="portfolios"] #portfo
 @media(max-width:1100px){.shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.investor-tabs{align-items:flex-start}.investor-tabs>span{width:100%}}
 @media(max-width:560px){.shortcut-grid{grid-template-columns:1fr}.shortcut-card{min-height:120px}.investor-tabs button{font-size:10px;padding:8px 9px}.section-intro{font-size:12px}td{font-size:11px;padding:11px 10px}th{font-size:9px;padding:11px 10px}}
+
+body[data-page="home"] nav a[href="/"] ,body[data-page="stocks"] nav a[href="/stocks/"],body[data-page="funds"] nav a[href="/funds/"],body[data-page="screeners"] nav a[href="/screeners/"],body[data-page="portfolios"] nav a[href="/portfolios/"],body[data-page="aum"] nav a[href="/aum/"],body[data-page="flows"] nav a[href="/flows/"]{color:var(--blue);font-weight:800}
