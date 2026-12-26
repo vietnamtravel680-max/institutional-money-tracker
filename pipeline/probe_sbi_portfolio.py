@@ -4,7 +4,7 @@ from io import BytesIO
 import requests
 from openpyxl import load_workbook
 
-URL = "https://www.sbimf.com/docs/default-source/scheme-portfolios/all-schemes-monthly-portfolio---as-on-30th-november-2026.xlsx"
+URL = "https://www.sbimf.com/docs/default-source/scheme-portfolios/all-schemes-monthly-portfolio---as-on-30th-november-2026178a56e5-b4b8-4f5f-9e4d-94d0d77aaa7c.xlsx?sfvrsn=1891a80e_2"
 HEADERS = {"User-Agent": "InstitutionalMoneyTracker/1.0 (public data research)"}
 
 def clean(value):
