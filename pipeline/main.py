@@ -121,6 +121,12 @@ def main():
             batch, on_conflict="scheme_code,nav_date"
         ).execute()
 
+    # Refresh the compact public latest-NAV directory cache after the historical
+    # table has been updated. The frontend reads this indexed cache instead of
+    # recomputing DISTINCT ON across the entire NAV history on each page load.
+    refresh = client.rpc("refresh_scheme_nav_latest").execute()
+    print("Refreshed latest NAV directory cache:", refresh.data)
+
     client.table("data_runs").insert({
         "started_at": started,
         "finished_at": datetime.now(timezone.utc).isoformat(),

@@ -575,7 +575,7 @@
         navs,funds,securities,ownership,changes,flows,
         latestPortfolio,latestChange,aumTrend,aumAmc,aumCoverage
       ]=await Promise.all([
-        needNavs?getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"):Promise.resolve([]),
+        needNavs?getAll("scheme_nav_latest?select=scheme_code,scheme_name,nav_date,nav,plan,option&order=scheme_name.asc"):Promise.resolve([]),
         needFunds?getAll("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"):Promise.resolve([]),
         needSecurities?getAll("securities?select=isin,security_name,issuer_name,nse_symbol,instrument_type&instrument_type=eq.EQUITY&order=security_name.asc"):Promise.resolve([]),
         needOwnership?getAll("rpc/get_latest_stock_ownership"):Promise.resolve([]),
