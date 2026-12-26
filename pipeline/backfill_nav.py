@@ -37,16 +37,17 @@ def parse_history(text: str, source_url: str):
         parts = [p.strip() for p in line.split(";")]
         if len(parts) < 8 or not parts[0].isdigit():
             continue
-        # Only equity-category schemes; the fund universe is deliberately
-        # standardized to Direct Growth to avoid duplicate plan/option rows.
-        name = parts[1]
-        upper = name.upper()
+        # Historical report columns are:
+        # code;name;plan;option;ISIN growth;ISIN reinvestment;NAV;date
+        # Keep equity-category Direct Growth schemes only.
+        plan_name = parts[2].upper()
+        option_name = parts[3].upper()
         if not category or "EQUITY SCHEME" not in category.upper():
             continue
-        if "DIRECT" not in upper or "GROWTH" not in upper:
+        if "DIRECT" not in plan_name or "GROWTH" not in option_name:
             continue
         try:
-            nav = Decimal(parts[4].replace(",", ""))
+            nav = Decimal(parts[6].replace(",", ""))
             nav_date = datetime.strptime(parts[7], "%d-%b-%Y").date().isoformat()
         except (ValueError, InvalidOperation, IndexError):
             continue
@@ -58,8 +59,8 @@ def parse_history(text: str, source_url: str):
             "nav": str(nav),
             "plan": "Direct",
             "option": "Growth",
-            "isin_growth": parts[2] or None,
-            "isin_reinvestment": parts[3] or None,
+            "isin_growth": parts[4] or None,
+            "isin_reinvestment": parts[5] or None,
             "source_url": source_url,
         })
     unique = {(r["scheme_code"], r["nav_date"]): r for r in rows}
@@ -112,6 +113,12 @@ def main():
         total += len(rows)
         print(f"{fr} to {to}: {len(rows)} equity Direct Growth NAV rows; total {total}")
         cursor = window_end + timedelta(days=1)
+
+    if total == 0:
+        raise RuntimeError(
+            "AMFI returned no matching equity Direct Growth NAV rows. "
+            "Refusing to mark an empty backfill as SUCCESS."
+        )
 
     client.table("data_runs").insert({
         "started_at": datetime.now(timezone.utc).isoformat(),
