@@ -50,9 +50,9 @@
 
   function axisMonthLabel(label) {
     const value=String(label||"");
-    const match=value.match(/(?:\d{1,2}\s+)?([A-Za-z]{3})\\s+(\d{4})/);
+    const match=value.match(/(?:\d{1,2}\s+)?([A-Za-z]{3})\s+(\d{4})/);
     if(match)return match[1]+" '"+match[2].slice(-2);
-    const iso=value.match(/(\\d{4})-(\d{2})-(\\d{2})/);
+    const iso=value.match(/(\d{4})-(\d{2})-(\d{2})/);
     if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,1);return d.toLocaleDateString("en-IN",{month:"short"})+" '"+iso[1].slice(-2);}
     return value;
   }
@@ -127,7 +127,7 @@
     ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-mf-value","stock-fii-value","stock-dii-value","stock-price-date","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
     emptyRow($("#stock-history-body"),19,message||"No quarterly disclosures found.");
     emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
-    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawGroupedBarChart("stock-fund-chart",[],[],{});
+    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawGroupedBarChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawGroupedBarChart("stock-fund-chart",[],[],{});
   }
   function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
   function groupDisclosureRows(rows, prices) {
@@ -209,7 +209,7 @@
       {name:"Total DII (includes MF)",color:"#159b82",values:visible.map(q=>q.diiShares==null?null:Number(q.diiShares)/1e7)},
       {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfShares==null?null:Number(q.mfShares)/1e7)}
     ]),{valueFormat:v=>Number(v).toFixed(1)});
-    drawLineChart("stock-value-chart",dates,chooseSeries([
+    drawGroupedBarChart("stock-value-chart",dates,chooseSeries([
       {name:"FII / FPI position value",color:"#3978d7",values:visible.map(q=>q.fiiValueCr)},
       {name:"Total DII position value (includes MF)",color:"#159b82",values:visible.map(q=>q.diiValueCr)},
       {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfValueCr)}
