@@ -118,8 +118,12 @@ def parse_scheme_rows(payload, report_date: date, report_label: str):
                 "source_url": SOURCE_URL,
                 "retrieved_at": datetime.now(timezone.utc).isoformat(),
             }
-            if code in rows_by_code and rows_by_code[code] != row:
-                raise RuntimeError(f"Conflicting AMFI AUM rows for scheme code {code}")
+            if code in rows_by_code:
+                existing = {k: v for k, v in rows_by_code[code].items() if k != "retrieved_at"}
+                candidate = {k: v for k, v in row.items() if k != "retrieved_at"}
+                if existing != candidate:
+                    raise RuntimeError(f"Conflicting AMFI AUM rows for scheme code {code}")
+                continue
             rows_by_code[code] = row
 
     if not rows_by_code:
@@ -187,13 +191,9 @@ def main():
             batch, on_conflict="scheme_code,report_period"
         ).execute()
 
-    # Update the latest AUM on matching scheme-code rows only.
-    for batch in chunks(rows, BATCH_SIZE):
-        for row in batch:
-            client.table("funds").update({
-                "latest_aum_inr": row["aum_inr"],
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }).eq("scheme_code", row["scheme_code"]).execute()
+    # A single database-side update refreshes the current AUM for matched schemes.
+    refresh = client.rpc("refresh_latest_fund_aum").execute()
+    print("Latest funds AUM refresh:", refresh.data)
 
     print(
         f"Imported {len(rows)} AMFI scheme AUM rows for {period_label} "
