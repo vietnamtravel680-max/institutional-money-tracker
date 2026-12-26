@@ -28,35 +28,41 @@ MEMBERS={
 
 def local(tag): return tag.rsplit("}",1)[-1]
 
-def parse_xbrl(xml_bytes, filing_date=None):
+def parse_xbrl(xml_bytes):
     root=ET.fromstring(xml_bytes)
     contexts={}
     for ctx in root.iter(NS_XBRL+"context"):
         cid=ctx.attrib.get("id")
         members=[(m.text or "").split(":")[-1] for m in ctx.iter(NS_DIM+"explicitMember")]
-        period_end=None
-        for child in ctx.iter():
-            if local(child.tag) in {"endDate","instant"} and child.text:
-                try: period_end=dateparser.parse(child.text).date().isoformat()
-                except Exception: pass
-        if cid: contexts[cid]=(members,period_end)
+        if cid: contexts[cid]=members
     values=defaultdict(dict)
     for el in root.iter():
         tag=local(el.tag)
         if tag not in {SHARES_TAG,PCT_TAG}: continue
-        members,period_end=contexts.get(el.attrib.get("contextRef"),([],None))
-        if not period_end or len(members)!=1 or members[0] not in MEMBERS: continue
+        members=contexts.get(el.attrib.get("contextRef"),[])
+        if len(members)!=1 or members[0] not in MEMBERS: continue
         try: value=float((el.text or "").strip())
         except (ValueError,TypeError): continue
         investor=MEMBERS[members[0]]
-        values[(period_end,investor)]["shares_held" if tag==SHARES_TAG else "holding_pct"]=value
+        values[investor]["shares_held" if tag==SHARES_TAG else "holding_pct"]=value
     out=[]
-    for (period_end,investor),vals in values.items():
+    for investor,vals in values.items():
         if "shares_held" not in vals or "holding_pct" not in vals: continue
         pct=vals["holding_pct"]*100 if abs(vals["holding_pct"])<=1.5 else vals["holding_pct"]
-        out.append({"quarter_end":period_end,"investor_type":investor,
-                    "shares_held":vals["shares_held"],"holding_pct":pct})
+        out.append({"investor_type":investor,"shares_held":vals["shares_held"],"holding_pct":pct})
     return out
+
+def quarter_end_for(filing_date):
+    # NSE's API date is the filing/reporting date, which can be a few days
+    # after quarter-end. Normalize it to the most recent completed quarter.
+    quarters=[(3,31),(6,30),(9,30),(12,31)]
+    candidates=[]
+    for year in (filing_date.year-1,filing_date.year):
+        for month,day in quarters:
+            try: q=date(year,month,day)
+            except ValueError: continue
+            if q<=filing_date: candidates.append(q)
+    return max(candidates).isoformat()
 
 def parse_date_field(raw):
     try: return dateparser.parse(raw,dayfirst=True).date()
@@ -117,13 +123,14 @@ def main():
         if symbol not in by_symbol or not item.get("xbrl"): continue
         d=parse_date_field(item.get("date",""))
         if not d: continue
-        old=by_symbol_date[symbol].get(d.isoformat())
+        report_period=quarter_end_for(d)
+        old=by_symbol_date[symbol].get(report_period)
         if old is None:
-            by_symbol_date[symbol][d.isoformat()]=item
+            by_symbol_date[symbol][report_period]=item
         else:
             old_date=parse_date_field(old.get("broadcastDate","")) or date.min
             new_date=parse_date_field(item.get("broadcastDate","")) or date.min
-            if new_date>=old_date: by_symbol_date[symbol][d.isoformat()]=item
+            if new_date>=old_date: by_symbol_date[symbol][report_period]=item
     selected=[]
     for symbol,records in by_symbol_date.items():
         for report_date,item in sorted(records.items(),reverse=True)[:2]:
