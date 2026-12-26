@@ -1,4 +1,3 @@
-
 name: Update institutional money tracker
 
 on:
@@ -26,4 +25,7 @@ jobs:
         run: pip install -r pipeline/requirements.txt
 
       - name: Run data pipeline
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python pipeline/main.py
