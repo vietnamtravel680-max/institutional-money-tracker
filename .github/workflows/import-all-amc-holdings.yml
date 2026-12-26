@@ -9,17 +9,13 @@ on:
   schedule:
     # Run after AMCs' statutory month-end portfolio disclosure window.
     - cron: "30 4 15 * *"
-  workflow_run:
-    workflows: ["Update institutional money tracker"]
-    types: [completed]
 permissions:
   contents: read
 concurrency:
   group: all-amc-holdings-import
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   import:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
