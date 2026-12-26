@@ -30,6 +30,7 @@ jobs:
       - name: Fetch and parse only relevant 360 ONE and Bandhan disclosures
         env:
           PYTHONPATH: /tmp/india-mf/src
+          UPSTREAM_DIR: /tmp/india-mf
         run: python pipeline/fetch_target_amc_holdings.py
       - name: Import current Top 100 schemes into Supabase
         env:
