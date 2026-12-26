@@ -1,5 +1,10 @@
 name: Import all-AMC monthly holdings
 on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/import_all_amc_holdings.py"
+      - ".github/workflows/import-all-amc-holdings.yml"
   workflow_dispatch:
   schedule:
     # Run after AMCs' statutory month-end portfolio disclosure window.
