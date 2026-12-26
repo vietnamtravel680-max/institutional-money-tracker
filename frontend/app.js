@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", selectedStock: null, screenSide: "all", screenRows: [] };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", selectedStock: null, screenSide: "all", screenRows: [] };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -197,7 +197,6 @@
   }
   function renderFunds(items) {
     const body=$("#top-funds-body");body.replaceChildren();
-    state.topFunds=items;
     if(!items.length){emptyRow(body,7,"No funds currently meet all ranking data requirements.");return;}
     items.forEach((f,i)=>appendRow(body,[i+1,f.scheme_name,f.amc_name||"—",f.latest_aum_inr==null?"—":fmt(Number(f.latest_aum_inr)/1e7,0),pct(f.return_1y_pct),pct(f.return_3y_cagr_pct),f.ranking_score==null?"—":fmt(f.ranking_score,2)]));
     $("#ranking-date").textContent="Updated "+(items[0].ranking_date||"—")+" · "+items.length+" schemes";
@@ -265,7 +264,7 @@
       state.securities=securities.filter(s=>s.isin);state.securities.forEach(s=>state.securityByIsin.set(s.isin,s));
       state.latestOwnership=ownership;state.ownershipChanges=changes;
       state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
-      state.navFiltered=state.navRows.slice();state.topFunds=funds;
+      state.navFiltered=state.navRows.slice();state.topFunds=funds;state.allTopFunds=funds;
       renderStockDirectory();renderFunds(funds);renderFlows(flows);
       const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
       $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
@@ -319,7 +318,7 @@
   $("#screener-sort")?.addEventListener("change",renderScreener);
   $("#screener-body")?.addEventListener("click",e=>{const tr=e.target.closest("tr[data-isin]");if(tr){const s=state.securities.find(x=>x.isin===tr.dataset.isin);if(s){$("#stock-search").value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);loadStock(s.isin);document.querySelector("#stock-lab").scrollIntoView({behavior:"smooth"});}}});
   ["#holdings-body","#changes-body"].forEach(id=>$(id)?.addEventListener("click",e=>{const tr=e.target.closest("tr[data-isin]");if(tr){const s=state.securities.find(x=>x.isin===tr.dataset.isin);if(s){$("#stock-search").value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);loadStock(s.isin);document.querySelector("#stock-lab").scrollIntoView({behavior:"smooth"});}}}));
-  $("#ranking-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();const filtered=state.topFunds.filter(f=>(f.scheme_name||"").toLowerCase().includes(q));renderFunds(filtered);});
+  $("#ranking-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();const filtered=state.allTopFunds.filter(f=>(f.scheme_name||"").toLowerCase().includes(q));renderFunds(filtered);});
   $("#scheme-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();state.navFiltered=!q?state.navRows:state.navRows.filter(x=>[x.scheme_name,x.scheme_code,x.plan,x.option].some(v=>String(v||"").toLowerCase().includes(q)));state.navPage=0;renderNav();});
   $("#scheme-prev")?.addEventListener("click",()=>{state.navPage=Math.max(0,state.navPage-1);renderNav();});
   $("#scheme-next")?.addEventListener("click",()=>{state.navPage++;renderNav();});
