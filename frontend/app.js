@@ -306,17 +306,17 @@
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
       const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows, aumHistoryRows] = await Promise.all([
-        getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
-        getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
-        getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
-        getAll("funds?select=scheme_code&ranking_date=not.is.null"),
-        getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1"),
-        getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
-        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
-        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc"),
-        getJson("rpc/get_latest_stock_ownership?limit=100"),
-        getJson("rpc/get_stock_ownership_changes?limit=100"),
-        getJson("rpc/get_current_top100_aum_history")
+        getAll("rpc/get_latest_nav_directory?order=scheme_name.asc").catch(e => { console.error("NAV directory failed",e); return []; }),
+        getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc").catch(e => { console.error("Top100 list failed",e); return []; }),
+        getAll("funds?select=scheme_code&latest_aum_inr=not.is.null").catch(e => { console.error("AUM coverage failed",e); return []; }),
+        getAll("funds?select=scheme_code&ranking_date=not.is.null").catch(e => { console.error("Ranking coverage failed",e); return []; }),
+        getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1").catch(e => { console.error("Latest AUM date failed",e); return []; }),
+        getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1").catch(e => { console.error("Latest portfolio date failed",e); return []; }),
+        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1").catch(e => { console.error("Latest change date failed",e); return []; }),
+        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc").catch(e => { console.error("FII DII flows failed",e); return []; }),
+        getJson("rpc/get_latest_stock_ownership?limit=100").catch(e => { console.error("Stock ownership failed",e); return []; }),
+        getJson("rpc/get_stock_ownership_changes?limit=100").catch(e => { console.error("Stock ownership changes failed",e); return []; }),
+        getJson("rpc/get_current_top100_aum_history").catch(e => { console.error("AUM history failed",e); return []; })
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
@@ -338,9 +338,9 @@
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
         const [portfolioRows, coverageRows, missingFunds] = await Promise.all([
-          getJson("rpc/get_top100_holdings_summary?p_report_month=" + reportDate),
-          getJson("rpc/get_top100_holdings_coverage?p_report_month=" + reportDate),
-          getJson("rpc/get_top100_funds_missing_holdings?p_report_month=" + reportDate)
+          getJson("rpc/get_top100_holdings_summary?p_report_month=" + reportDate).catch(e => { console.error("Holdings summary failed",e); return []; }),
+          getJson("rpc/get_top100_holdings_coverage?p_report_month=" + reportDate).catch(e => { console.error("Holdings coverage failed",e); return []; }),
+          getJson("rpc/get_top100_funds_missing_holdings?p_report_month=" + reportDate).catch(e => { console.error("Missing holdings list failed",e); return []; })
         ]);
         holdingsReportDate = reportDate;
         holdingsFundCount = Number(coverageRows[0]?.fund_count || 0);
@@ -355,8 +355,8 @@
       if (Array.isArray(latestChange) && latestChange.length) {
         const changeDate = latestChange[0].report_month;
         const [changeRows, coverageRows] = await Promise.all([
-          getJson("rpc/get_top100_changes_summary?p_report_month=" + changeDate),
-          getJson("rpc/get_top100_changes_coverage?p_report_month=" + changeDate)
+          getJson("rpc/get_top100_changes_summary?p_report_month=" + changeDate).catch(e => { console.error("Holdings changes summary failed",e); return []; }),
+          getJson("rpc/get_top100_changes_coverage?p_report_month=" + changeDate).catch(e => { console.error("Holdings changes coverage failed",e); return []; })
         ]);
         changesReportDate = changeDate;
         changesFundCount = Number(coverageRows[0]?.fund_count || 0);
