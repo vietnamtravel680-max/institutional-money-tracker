@@ -18,42 +18,36 @@ page.on("response", response => {
 try {
   await page.goto(url + (url.includes("?") ? "&" : "?") + "cacheBust=" + Date.now(), { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForFunction(() => {
-    const top = document.querySelector("#ranked-fund-metric")?.textContent?.trim();
-    const schemes = document.querySelector("#live-scheme-total")?.textContent?.trim();
-    return top && top !== "—" && schemes && schemes !== "—";
+    const status = document.querySelector("#connection-status")?.textContent || "";
+    const stocks = document.querySelector("#kpi-stocks")?.textContent?.trim();
+    return /Live data connected/i.test(status) && stocks && stocks !== "—";
   }, undefined, { timeout: 120000 });
+  await page.waitForTimeout(4000);
 
-  // Give the holdings and flows panels time to finish their independent requests.
-  await page.waitForTimeout(5000);
   const metrics = await page.evaluate(() => {
     const read = selector => document.querySelector(selector)?.textContent?.trim() || null;
     return {
-      liveSchemes: read("#live-scheme-total"),
-      aumSchemes: read("#aum-scheme-metric"),
-      aumHistoryRows: document.querySelectorAll("#aum-history-body tr").length,
-      eligibleFunds: read("#ranked-fund-metric"),
-      top100Holdings: read("#holdings-fund-metric"),
-      holdingsLabel: read("#holdings-fund-label"),
-      holdingsCoverageText: read("#holdings-desc"),
-      navAsOf: read("#nav-asof"),
-      rankingAsOf: read("#ranking-asof"),
-      holdingsAsOf: read("#holdings-asof"),
-      changesAsOf: read("#changes-asof"),
-      flowDate: read("#flow-date-metric"),
-      flowAsOf: read("#flow-asof"),
+      status: read("#connection-status"),
+      stocksWithOwnership: read("#kpi-stocks"),
+      quarterlyDisclosureRows: read("#kpi-records"),
+      top100Coverage: read("#kpi-coverage"),
+      latestMarketNet: read("#kpi-flow"),
+      selectedStock: read("#selected-stock-name"),
+      selectedSymbol: read("#selected-stock-symbol"),
+      latestStockQuarter: read("#selected-stock-date"),
+      stockHistoryRows: document.querySelectorAll("#stock-history-body tr").length,
+      ownershipChartPaths: document.querySelectorAll("#stock-ownership-chart path.series-line").length,
+      sharesChartPaths: document.querySelectorAll("#stock-shares-chart path.series-line").length,
+      stockFundChartPaths: document.querySelectorAll("#stock-fund-chart path.series-line").length,
+      screenerRows: document.querySelectorAll("#screener-body tr").length,
+      rankingRows: document.querySelectorAll("#top-funds-body tr").length,
       holdingsRows: document.querySelectorAll("#holdings-body tr").length,
-      changesRows: document.querySelectorAll("#changes-body tr").length,
-      flowRows: document.querySelectorAll("#flow-body tr").length,
-      flowChartElements: document.querySelectorAll("#flows-chart polyline").length,
-      ownershipAsOf: read("#ownership-asof"),
-      ownershipRows: document.querySelectorAll("#ownership-body tr").length,
-      ownershipChangeRows: document.querySelectorAll("#ownership-change-body tr").length,
-      notice: read(".notice"),
-      status: read(".status")
+      flowChartPaths: document.querySelectorAll("#flows-chart path.series-line").length,
+      navRows: document.querySelectorAll("#live-funds-body tr").length,
+      coverageSummary: read("#coverage-summary")
     };
   });
-  // Includes the quarterly ownership panel after its NSE importer has populated the database.
-  console.log("LIVE_DASHBOARD_SMOKE_TEST_VERSION", "2026-12-26-3");
+  console.log("LIVE_DASHBOARD_SMOKE_TEST_VERSION", "2026-12-26-4");
   console.log("DASHBOARD_METRICS", JSON.stringify(metrics));
   console.log("PAGE_ERRORS", JSON.stringify(pageErrors));
   console.log("CONSOLE_ERRORS", JSON.stringify(consoleErrors));
@@ -62,9 +56,10 @@ try {
   if (consoleErrors.some(x => /Supabase HTTP 5|57014|statement timeout|Failed to fetch/i.test(x))) {
     throw new Error("Dashboard data API errors or statement timeouts detected.");
   }
-  if (Number(metrics.eligibleFunds) < 100) throw new Error("Ranking universe did not load.");
-  if (Number(String(metrics.liveSchemes).replace(/,/g, "")) < 5000 || !String(metrics.navAsOf || "").includes("per-scheme latest dates shown")) throw new Error("Recent per-scheme NAV directory has not deployed or appears incomplete.");
-  if (metrics.status && /error|failed|timeout/i.test(metrics.status)) throw new Error("Dashboard status indicates a failure.");
+  if (Number(String(metrics.stocksWithOwnership || "0").replace(/,/g, "")) < 100) throw new Error("Stock-level ownership directory did not load.");
+  if (!metrics.selectedStock || metrics.selectedStock === "Select a stock") throw new Error("Automatic stock selection did not work.");
+  if (Number(String(metrics.top100Coverage || "0").split("/")[0]) < 1) throw new Error("Top 100 portfolio coverage did not load.");
+  if (!metrics.status || !/Live data connected/i.test(metrics.status)) throw new Error("Dashboard did not report a live data connection.");
 } finally {
   await browser.close();
 }
