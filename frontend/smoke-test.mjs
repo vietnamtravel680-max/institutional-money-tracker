@@ -58,6 +58,7 @@ try {
     throw new Error("Dashboard data API errors or statement timeouts detected.");
   }
   if (Number(metrics.eligibleFunds) < 100) throw new Error("Ranking universe did not load.");
+  if (Number(String(metrics.liveSchemes).replace(/,/g, "")) < 5000) throw new Error("Recent per-scheme NAV directory appears incomplete.");
   if (metrics.status && /error|failed|timeout/i.test(metrics.status)) throw new Error("Dashboard status indicates a failure.");
 } finally {
   await browser.close();
