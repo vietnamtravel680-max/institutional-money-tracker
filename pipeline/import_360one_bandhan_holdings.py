@@ -61,23 +61,33 @@ def main():
     inserted=0; pairs=0; matched_funds=set(); unmatched=[]
     for fund in targets:
         fname=target_norm[fund["id"]]
+        short_name=fname.replace("360one","").replace("bandhan","")
         candidate_scores={}
+        exact_keys=set()
         for slug,period,key in by_norm:
             if period<"2023-12" or period>"2026-11": continue
             if slug=="360one" and "360one" not in fname: continue
             if slug=="bandhan" and "bandhan" not in fname: continue
-            short_name=fname.replace("360one","").replace("bandhan","")
-            score=max(SequenceMatcher(None,fname,key).ratio(),SequenceMatcher(None,short_name,key).ratio())
-            if score>=0.72:
-                candidate_scores[(slug,key)]=max(score,candidate_scores.get((slug,key),0))
-        best=sorted([(score,slug,key) for (slug,key),score in candidate_scores.items()],reverse=True)
-        if not best or (len(best)>1 and best[0][0]<best[1][0]+0.08 and best[0][2]!=best[1][2]):
-            unmatched.append(fund["scheme_name"])
-            continue
-        score,slug,key=best[0]
+            if fname in key or short_name in key:
+                exact_keys.add((slug,key))
+                candidate_scores[(slug,key)]=1.0
+            else:
+                score=max(SequenceMatcher(None,fname,key).ratio(),SequenceMatcher(None,short_name,key).ratio())
+                if score>=0.72:
+                    candidate_scores[(slug,key)]=max(score,candidate_scores.get((slug,key),0))
+        if exact_keys:
+            matching_keys=exact_keys
+            score=1.0
+        else:
+            best=sorted([(score,slug,key) for (slug,key),score in candidate_scores.items()],reverse=True)
+            if not best or (len(best)>1 and best[0][0]<best[1][0]+0.08 and best[0][2]!=best[1][2]):
+                unmatched.append(fund["scheme_name"])
+                continue
+            score,slug,key=best[0]
+            matching_keys={(slug,key)}
         matched_funds.add(fund["id"])
         for (row_slug,period,row_key),items in sorted(by_norm.items(),key=lambda x:x[0][1]):
-            if row_slug!=slug or row_key!=key: continue
+            if (row_slug,row_key) not in matching_keys: continue
             report_month=month_end(period)
             if (fund["id"],report_month) in existing: continue
             dedup={}
@@ -101,7 +111,7 @@ def main():
                   "quantity":float(qty) if qty not in (None,"") else None,
                   "market_value_inr":float(mv)*100000 if mv not in (None,"") else None,
                   "portfolio_weight_pct":float(pct) if pct not in (None,"") else None,
-                  "source_url":source_urls.get((slug,period,source)),
+                  "source_url":source_urls.get((row_slug,period,source)),
                   "parser_version":PARSER,
                 })
             if not out: continue
