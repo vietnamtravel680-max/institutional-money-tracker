@@ -40,7 +40,8 @@
       const detail = await response.text();
       throw new Error("Supabase returned " + response.status + ": " + detail.slice(0, 240));
     }
-    return response.json();
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
   }
 
   async function getAll(path) {
@@ -54,6 +55,7 @@
         throw new Error("Supabase returned " + response.status + ": " + detail.slice(0, 240));
       }
       const batch = await response.json();
+      if (!Array.isArray(batch)) throw new Error("Supabase returned an unexpected non-array result for " + path);
       all.push(...batch);
       if (batch.length < 1000) break;
     }
@@ -180,7 +182,7 @@
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
       if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
       renderTopFunds(topFunds);
-      if (latestPortfolio.length) {
+      if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
         const [portfolioRows] = await Promise.all([
           getAll("portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct,report_month&report_month=eq." + reportDate)
