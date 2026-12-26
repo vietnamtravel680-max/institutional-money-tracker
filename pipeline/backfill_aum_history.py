@@ -36,7 +36,13 @@ def main():
                 period_id=period.get("id")
                 period_label=period.get("period")
                 if period_id is None or not period_label: continue
-                report_date=report_period_end(period_label,fy_label)
+                try:
+                    report_date=report_period_end(period_label,fy_label)
+                except ValueError:
+                    # Older AMFI financial years can expose only an annual
+                    # "March YYYY" summary. The tracker backfills quarterly AAUM.
+                    print("SKIP_NON_QUARTER_PERIOD",fy_label,period_label)
+                    continue
                 if report_date>=START_DATE:
                     periods_to_fetch.append((report_date,fy_id,fy_label,period_id,period_label))
 
