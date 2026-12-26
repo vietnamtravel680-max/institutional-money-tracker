@@ -302,9 +302,6 @@
     }
     try {
       setStatus(false, "Connecting to live data…");
-      const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
-      if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
-      const latestDate = latest[0].nav_date;
       const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows, aumHistoryRows] = await Promise.all([
         getAll("rpc/get_latest_nav_directory?order=scheme_name.asc").catch(e => { console.error("NAV directory failed",e); return []; }),
         getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc").catch(e => { console.error("Top100 list failed",e); return []; }),
@@ -318,6 +315,8 @@
         getJson("rpc/get_stock_ownership_changes?limit=100").catch(e => { console.error("Stock ownership changes failed",e); return []; }),
         getJson("rpc/get_current_top100_aum_history").catch(e => { console.error("AUM history failed",e); return []; })
       ]);
+      if (!navs.length) throw new Error("No recent NAV records were returned by Supabase.");
+      const latestDate = navs.reduce((max, item) => item.nav_date > max ? item.nav_date : max, navs[0].nav_date);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
       if (aumMetric) aumMetric.textContent = aumCoverage.length.toLocaleString("en-IN");
