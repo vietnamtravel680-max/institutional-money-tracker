@@ -156,6 +156,57 @@
     if (changesAsof) changesAsof.textContent = reportDate ? "Change vs previous month · " + reportDate : "No monthly comparison yet";
   }
 
+  function renderFlows(rows) {
+    const combined = rows.filter(x => x.market_segment === "NSE+BSE+MSEI");
+    const dates = [...new Set(combined.map(x => x.flow_date))].sort();
+    const byDate = new Map();
+    for (const row of combined) {
+      if (!byDate.has(row.flow_date)) byDate.set(row.flow_date, {});
+      byDate.get(row.flow_date)[row.investor_type] = Number(row.net_value_inr_cr || 0);
+    }
+    if (flowMetric) flowMetric.textContent = dates.length ? dates[dates.length - 1] : "—";
+    if (flowDateLabel) flowDateLabel.textContent = dates.length + " daily observations";
+    if (flowAsOf) flowAsOf.textContent = dates.length ? "Latest: " + dates[dates.length - 1] + " · " + dates.length + " sessions" : "No flow records yet";
+    if (flowBody) {
+      flowBody.replaceChildren();
+      const latestRows = combined.filter(x => x.flow_date === (dates[dates.length - 1] || "")).sort((a,b) => a.investor_type.localeCompare(b.investor_type));
+      if (!latestRows.length) {
+        const tr=document.createElement("tr"); const td=cell("No official exchange flow rows yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); flowBody.appendChild(tr);
+      } else {
+        for (const x of latestRows) {
+          const tr=document.createElement("tr");
+          tr.append(cell(x.flow_date),cell(x.investor_type === "FII" ? "FII / FPI" : "DII"),
+            cell(Number(x.buy_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
+            cell(Number(x.sell_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
+            cell(Number(x.net_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})));
+          flowBody.appendChild(tr);
+        }
+      }
+    }
+    if (!flowChart) return;
+    flowChart.replaceChildren();
+    const NS="http://www.w3.org/2000/svg", W=900, H=240, left=48, right=18, top=18, bottom=34;
+    const plotW=W-left-right, plotH=H-top-bottom, mid=top+plotH/2;
+    const series=dates.map(d=>({date:d,fii:byDate.get(d)?.FII ?? 0,dii:byDate.get(d)?.DII ?? 0}));
+    const maxAbs=Math.max(1,...series.flatMap(x=>[Math.abs(x.fii),Math.abs(x.dii)]));
+    const xAt=i=>series.length<=1?left+plotW/2:left+i*plotW/(series.length-1);
+    const yAt=v=>mid-(v/maxAbs)*(plotH/2-8);
+    const add=(tag,attrs,textValue)=>{const e=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs||{}))e.setAttribute(k,String(v)); if(textValue!=null)e.textContent=textValue; flowChart.appendChild(e); return e;};
+    add("line",{x1:left,x2:W-right,y1:mid,y2:mid,stroke:"#52627a","stroke-width":1});
+    add("text",{x:8,y:top+5,fill:"#91a2b9","font-size":10},maxAbs.toLocaleString("en-IN",{maximumFractionDigits:0}));
+    add("text",{x:8,y:H-bottom+3,fill:"#91a2b9","font-size":10},(-maxAbs).toLocaleString("en-IN",{maximumFractionDigits:0}));
+    for (const [key,color] of [["fii","#80aaff"],["dii","#6ee7c2"]]) {
+      const pts=series.map((x,i)=>xAt(i)+","+yAt(x[key])).join(" ");
+      if (series.length>1) add("polyline",{points:pts,fill:"none",stroke:color,"stroke-width":2.5,"stroke-linejoin":"round","stroke-linecap":"round"});
+      series.forEach((x,i)=>add("circle",{cx:xAt(i),cy:yAt(x[key]),r:series.length>35?2.2:4,fill:color}));
+    }
+    if (dates.length) {
+      add("text",{x:left,y:H-8,fill:"#91a2b9","font-size":10},dates[0]);
+      add("text",{x:W-right,y:H-8,fill:"#91a2b9","font-size":10,"text-anchor":"end"},dates[dates.length-1]);
+    }
+    if (!series.length) add("text",{x:W/2,y:H/2,fill:"#91a2b9","font-size":13,"text-anchor":"middle"},"Waiting for official daily flow data");
+  }
+
   function render() {
     if (!tbody) return;
     tbody.replaceChildren();
