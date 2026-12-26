@@ -21,6 +21,7 @@
   const ownershipBody = document.querySelector("#ownership-body");
   const ownershipAsOf = document.querySelector("#ownership-asof");
   const ownershipChangeBody = document.querySelector("#ownership-change-body");
+  const aumHistoryBody = document.querySelector("#aum-history-body");
   const pageSize = 50;
   let rows = [];
   let filtered = [];
@@ -135,6 +136,22 @@
       }
     }
     if (changesAsof) changesAsof.textContent = reportDate ? "Change vs previous month · " + reportDate : "No monthly comparison yet";
+  }
+
+  function renderAumHistory(items) {
+    if (!aumHistoryBody) return;
+    aumHistoryBody.replaceChildren();
+    if (!items.length) {
+      const tr=document.createElement("tr"); const td=cell("Quarterly AUM history is being backfilled from AMFI.");
+      td.colSpan=3; td.className="empty"; tr.appendChild(td); aumHistoryBody.appendChild(tr); return;
+    }
+    for (const item of items.slice(0,16)) {
+      const tr=document.createElement("tr");
+      tr.append(cell(item.report_period),
+        cell(Number(item.total_aum_crore||0).toLocaleString("en-IN",{maximumFractionDigits:0})),
+        cell(Number(item.schemes_with_aum||0).toLocaleString("en-IN")));
+      aumHistoryBody.appendChild(tr);
+    }
   }
 
   function renderOwnership(items) {
@@ -288,7 +305,7 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows] = await Promise.all([
+      const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows, aumHistoryRows] = await Promise.all([
         getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
         getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
@@ -298,7 +315,8 @@
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
         getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc"),
         getJson("rpc/get_latest_stock_ownership?limit=100"),
-        getJson("rpc/get_stock_ownership_changes?limit=100")
+        getJson("rpc/get_stock_ownership_changes?limit=100"),
+        getJson("rpc/get_current_top100_aum_history")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
@@ -316,6 +334,7 @@
       renderFlows(flowRows);
       renderOwnership(ownershipRows);
       renderOwnershipChanges(ownershipChangeRows);
+      renderAumHistory(aumHistoryRows);
       if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
         const reportDate = latestPortfolio[0].report_month;
         const [portfolioRows, coverageRows, missingFunds] = await Promise.all([
