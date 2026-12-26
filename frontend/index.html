@@ -28,7 +28,7 @@
 <section class="section" id="overview-cards">
   <div class="section-title"><div><p class="eyebrow">DATA COVERAGE</p><h2>Current data availability</h2></div><span class="asof" id="nav-asof">Checking latest NAV date…</span></div>
   <div class="metrics">
-    <article class="metric"><span>Schemes with latest NAV</span><strong id="live-scheme-metric">—</strong><small>Official AMFI feed</small></article>
+    <article class="metric"><span>Schemes with recent NAV</span><strong id="live-scheme-metric">—</strong><small>Latest NAV within 30 days</small></article>
     <article class="metric"><span>Schemes with official AUM</span><strong id="aum-scheme-metric">—</strong><small>AMFI quarterly scheme-wise data</small></article>
     <article class="metric"><span>Funds eligible for ranking</span><strong id="ranked-fund-metric">—</strong><small>All three ranking inputs available</small></article>
     <article class="metric"><span>Top 100 with holdings</span><strong id="holdings-fund-metric">—</strong><small id="holdings-fund-label">Latest portfolio month</small></article>
@@ -40,7 +40,7 @@
  <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Fund scheme</th><th>AUM (₹ Cr)</th><th>1Y return</th><th>3Y CAGR</th><th>Score</th></tr></thead><tbody id="top-funds-body"><tr><td colspan="6" class="empty">Loading calculated fund rankings…</td></tr></tbody></table></div>
 </section>
 <section class="section" id="funds">
- <div class="section-title"><div><p class="eyebrow">SCHEME INTELLIGENCE</p><h2>Live mutual fund NAV directory</h2><p class="desc">Search the latest official NAV records. This is the complete AMFI feed, not yet the selected and ranked top-100 fund universe.</p></div><span class="asof" id="scheme-count">Loading schemes…</span></div>
+ <div class="section-title"><div><p class="eyebrow">SCHEME INTELLIGENCE</p><h2>Live mutual fund NAV directory</h2><p class="desc">Search schemes with official NAVs reported within the last 30 days. Each scheme shows its own latest NAV date; older discontinued schemes remain in the historical NAV archive.</p></div><span class="asof" id="scheme-count">Loading schemes…</span></div>
  <div class="filters"><input id="scheme-search" aria-label="Search mutual fund scheme" placeholder="Search scheme name, code, plan or option"><button class="button secondary" id="scheme-prev" type="button" disabled>Previous</button><span id="scheme-page" class="asof">Page —</span><button class="button secondary" id="scheme-next" type="button" disabled>Next</button></div>
  <div class="table-wrap"><table><thead><tr><th>Scheme</th><th>Plan</th><th>Option</th><th>Latest NAV</th><th>NAV date</th></tr></thead><tbody id="live-funds-body"><tr><td colspan="5" class="empty">Loading verified AMFI NAV data…</td></tr></tbody></table></div>
 </section>
@@ -61,5 +61,5 @@
 </main>
 <footer><span>Institutional Money Tracker</span><span>Independent research tool · Not investment advice</span></footer>
 <script src="config.js"></script>
-<script src="app.js?v=20261226-07"></script>
+<script src="app.js?v=20261226-08"></script>
 </body></html>
