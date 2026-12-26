@@ -1,4 +1,6 @@
-"""Import provisional daily NSE FII/FPI and DII cash-market flows from official CSV exports."""
+"""Import provisional daily NSE FII/FPI and DII cash-market flows from official CSV exports.
+Permissions are provisioned separately by the Supabase schema migration.
+"""
 from __future__ import annotations
 from datetime import datetime
 from io import StringIO
