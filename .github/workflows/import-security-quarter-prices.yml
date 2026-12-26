@@ -1,0 +1,36 @@
+name: Import quarter-end NSE prices for institutional position valuation
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 7 25 1,4,7,10 *"
+  workflow_run:
+    workflows:
+      - Import quarterly stock-level FII DII ownership
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/import_security_quarter_prices.py"
+      - ".github/workflows/import-security-quarter-prices.yml"
+permissions:
+  contents: read
+concurrency:
+  group: nse-security-quarter-prices
+  cancel-in-progress: true
+jobs:
+  import:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r pipeline/requirements.txt curl_cffi
+      - name: Import nearest NSE close for each quarter end
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/import_security_quarter_prices.py
