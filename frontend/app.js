@@ -70,8 +70,9 @@
     return value;
   }
   function axisMarks(labels) {
-    if(labels.length<=6)return labels.map((_,i)=>i);
-    return [...new Set(Array.from({length:6},(_,i)=>Math.round(i*(labels.length-1)/5)))];
+    if(labels.length<=12)return labels.map((_,i)=>i);
+    const tickCount=12;
+    return [...new Set(Array.from({length:tickCount},(_,i)=>Math.round(i*(labels.length-1)/(tickCount-1))))];
   }
   function drawGroupedBarChart(id, labels, series, options={}) {
     const svg=$("#"+id);if(!svg)return;svg.replaceChildren();
