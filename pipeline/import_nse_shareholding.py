@@ -28,28 +28,33 @@ MEMBERS={
 
 def local(tag): return tag.rsplit("}",1)[-1]
 
-def parse_xbrl(xml_bytes, report_date):
+def parse_xbrl(xml_bytes, filing_date=None):
     root=ET.fromstring(xml_bytes)
     contexts={}
     for ctx in root.iter(NS_XBRL+"context"):
         cid=ctx.attrib.get("id")
         members=[(m.text or "").split(":")[-1] for m in ctx.iter(NS_DIM+"explicitMember")]
-        if cid: contexts[cid]=members
+        period_end=None
+        for child in ctx.iter():
+            if local(child.tag)=="endDate" and child.text:
+                try: period_end=dateparser.parse(child.text).date().isoformat()
+                except Exception: pass
+        if cid: contexts[cid]=(members,period_end)
     values=defaultdict(dict)
     for el in root.iter():
         tag=local(el.tag)
         if tag not in {SHARES_TAG,PCT_TAG}: continue
-        members=contexts.get(el.attrib.get("contextRef"),[])
-        if len(members)!=1 or members[0] not in MEMBERS: continue
+        members,period_end=contexts.get(el.attrib.get("contextRef"),([],None))
+        if not period_end or len(members)!=1 or members[0] not in MEMBERS: continue
         try: value=float((el.text or "").strip())
         except (ValueError,TypeError): continue
         investor=MEMBERS[members[0]]
-        values[investor]["shares_held" if tag==SHARES_TAG else "holding_pct"]=value
+        values[(period_end,investor)]["shares_held" if tag==SHARES_TAG else "holding_pct"]=value
     out=[]
-    for investor,vals in values.items():
+    for (period_end,investor),vals in values.items():
         if "shares_held" not in vals or "holding_pct" not in vals: continue
         pct=vals["holding_pct"]*100 if abs(vals["holding_pct"])<=1.5 else vals["holding_pct"]
-        out.append({"quarter_end":report_date,"investor_type":investor,
+        out.append({"quarter_end":period_end,"investor_type":investor,
                     "shares_held":vals["shares_held"],"holding_pct":pct})
     return out
 
@@ -82,7 +87,7 @@ def download_xbrl(url):
 
 def process_item(item, security):
     url=item.get("xbrl")
-    if not url: return []
+    if not url or url.endswith("/-"): return []
     d=parse_date_field(item.get("date",""))
     if not d: return []
     content=download_xbrl(url)
