@@ -158,26 +158,30 @@
 
   function renderFlows(rows) {
     const combined = rows.filter(x => x.market_segment === "NSE+BSE+MSEI");
-    const dates = [...new Set(combined.map(x => x.flow_date))].sort();
+    const history = rows.filter(x => x.market_segment === "NSE-CATEGORY-HISTORICAL");
+    const combinedDates = [...new Set(combined.map(x => x.flow_date))].sort();
+    const historyDates = [...new Set(history.map(x => x.flow_date))].sort();
     const byDate = new Map();
-    for (const row of combined) {
+    for (const row of history) {
       if (!byDate.has(row.flow_date)) byDate.set(row.flow_date, {});
       byDate.get(row.flow_date)[row.investor_type] = Number(row.net_value_inr_cr || 0);
     }
-    if (flowMetric) flowMetric.textContent = dates.length ? dates[dates.length - 1] : "—";
-    if (flowDateLabel) flowDateLabel.textContent = dates.length + " daily observation" + (dates.length === 1 ? "" : "s");
-    if (flowAsOf) flowAsOf.textContent = dates.length ? "Latest available session: " + dates[dates.length - 1] + " · " + dates.length + " sessions" : "No flow records yet";
+    if (flowMetric) flowMetric.textContent = combinedDates.length ? combinedDates[combinedDates.length - 1] : "—";
+    if (flowDateLabel) flowDateLabel.textContent = "Latest combined exchange session";
+    if (flowAsOf) flowAsOf.textContent = historyDates.length
+      ? "NSE historical series: " + historyDates[0] + " to " + historyDates[historyDates.length - 1] + " · " + historyDates.length + " sessions"
+      : "Historical NSE series is being loaded";
     if (flowBody) {
       flowBody.replaceChildren();
-      const latestRows = combined.filter(x => x.flow_date === (dates[dates.length - 1] || "")).sort((a,b) => a.investor_type.localeCompare(b.investor_type));
+      const latestRows = combined.filter(x => x.flow_date === (combinedDates[combinedDates.length - 1] || "")).sort((a,b) => a.investor_type.localeCompare(b.investor_type));
       if (!latestRows.length) {
-        const tr=document.createElement("tr"); const td=cell("No official exchange flow rows yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); flowBody.appendChild(tr);
+        const tr=document.createElement("tr"); const td=cell("No official combined exchange flow rows yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); flowBody.appendChild(tr);
       } else {
         for (const x of latestRows) {
           const tr=document.createElement("tr");
           tr.append(cell(x.flow_date),cell(x.investor_type === "FII" ? "FII / FPI" : "DII"),
-            cell(Number(x.buy_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
-            cell(Number(x.sell_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
+            cell(x.buy_value_inr_cr == null ? "—" : Number(x.buy_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
+            cell(x.sell_value_inr_cr == null ? "—" : Number(x.sell_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
             cell(Number(x.net_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})));
           flowBody.appendChild(tr);
         }
@@ -187,7 +191,7 @@
     flowChart.replaceChildren();
     const NS="http://www.w3.org/2000/svg", W=900, H=240, left=48, right=18, top=18, bottom=34;
     const plotW=W-left-right, plotH=H-top-bottom, mid=top+plotH/2;
-    const series=dates.map(d=>({date:d,fii:byDate.get(d)?.FII ?? 0,dii:byDate.get(d)?.DII ?? 0}));
+    const series=historyDates.map(d=>({date:d,fii:byDate.get(d)?.FII ?? 0,dii:byDate.get(d)?.DII ?? 0}));
     const maxAbs=Math.max(1,...series.flatMap(x=>[Math.abs(x.fii),Math.abs(x.dii)]));
     const xAt=i=>series.length<=1?left+plotW/2:left+i*plotW/(series.length-1);
     const yAt=v=>mid-(v/maxAbs)*(plotH/2-8);
@@ -198,13 +202,13 @@
     for (const [key,color] of [["fii","#80aaff"],["dii","#6ee7c2"]]) {
       const pts=series.map((x,i)=>xAt(i)+","+yAt(x[key])).join(" ");
       if (series.length>1) add("polyline",{points:pts,fill:"none",stroke:color,"stroke-width":2.5,"stroke-linejoin":"round","stroke-linecap":"round"});
-      series.forEach((x,i)=>add("circle",{cx:xAt(i),cy:yAt(x[key]),r:series.length>35?2.2:4,fill:color}));
+      series.forEach((x,i)=>add("circle",{cx:xAt(i),cy:yAt(x[key]),r:series.length>35?1.8:4,fill:color}));
     }
-    if (dates.length) {
-      add("text",{x:left,y:H-8,fill:"#91a2b9","font-size":10},dates[0]);
-      add("text",{x:W-right,y:H-8,fill:"#91a2b9","font-size":10,"text-anchor":"end"},dates[dates.length-1]);
+    if (historyDates.length) {
+      add("text",{x:left,y:H-8,fill:"#91a2b9","font-size":10},historyDates[0]);
+      add("text",{x:W-right,y:H-8,fill:"#91a2b9","font-size":10,"text-anchor":"end"},historyDates[historyDates.length-1]);
     }
-    if (!series.length) add("text",{x:W/2,y:H/2,fill:"#91a2b9","font-size":13,"text-anchor":"middle"},"Waiting for official daily flow data");
+    if (!series.length) add("text",{x:W/2,y:H/2,fill:"#91a2b9","font-size":13,"text-anchor":"middle"},"Waiting for NSE historical flow data");
   }
 
   function render() {
@@ -270,7 +274,7 @@
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
         getAll("funds?select=id,scheme_name"),
         getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"),
-        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&market_segment=eq.NSE%2BBSE%2BMSEI&order=flow_date.desc")
+        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
