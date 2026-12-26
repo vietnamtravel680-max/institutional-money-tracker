@@ -24,7 +24,7 @@ def month_end(period):
 
 def main():
     sb=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-    top=sb.table("funds").select("id,scheme_code,scheme_name").eq("is_in_top_100",True).eq("plan","Direct Plan").execute().data or []
+    top=sb.rpc("get_holdings_import_funds").execute().data or []
     targets=[f for f in top if any(t in norm(f["scheme_name"]) for t in ("360one","bandhan"))]
     if not targets:
         print("NO_CURRENT_TOP100_360ONE_BANDHAN_FUNDS")
