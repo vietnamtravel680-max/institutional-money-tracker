@@ -101,7 +101,7 @@
       if (!grouped.has(key)) grouped.set(key, {isin:key, name:item.security_name_raw, value:0, funds:new Set()});
       const g = grouped.get(key);
       g.value += Number(item.market_value_inr || 0);
-      g.funds.add(fundNames.get(item.fund_id) || "SBI scheme");
+      g.funds.add(fundNames.get(item.fund_id) || "tracked fund");
     }
     const items = [...grouped.values()].sort((x,y) => y.value-x.value).slice(0,25);
     if (!items.length) {
@@ -128,7 +128,7 @@
         newEntries:new Set(), exits:new Set(), netQty:0, netValue:0
       });
       const g = grouped.get(item.isin);
-      const fund = fundNames.get(item.fund_id) || "SBI scheme";
+      const fund = fundNames.get(item.fund_id) || "tracked fund";
       if (item.change_type === "INCREASED" || item.change_type === "NEW_ENTRY") g.increased.add(fund);
       if (item.change_type === "REDUCED" || item.change_type === "EXIT") g.reduced.add(fund);
       if (item.change_type === "NEW_ENTRY") g.newEntries.add(fund);
@@ -247,7 +247,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are now loaded for 13 ranked SBI and HDFC schemes; historical month-on-month comparisons are currently available for SBI schemes, with more AMC history being added.";
+      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. November 2026 holdings are now loaded for 13 ranked SBI and HDFC schemes; January–November 2026 holdings are loaded for 13 SBI and HDFC schemes; month-on-month quantity comparisons are available for both AMCs from February–November.";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
