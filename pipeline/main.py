@@ -28,10 +28,10 @@ def parse_amfi_nav(text: str):
     records = []
     current_category = None
     for raw_line in text.splitlines():
-        heading = re.search(r"\\((.*?)\\)", raw_line)
+        heading = re.search(r"\((.*?)\)", raw_line)
         if not raw_line.strip().split(";")[0].strip().isdigit():
             if heading and ("scheme" in raw_line.lower() or "fund" in raw_line.lower()):
-                current_category = re.sub(r"\\s+", " ", heading.group(1)).strip(" -")
+                current_category = re.sub(r"\s+", " ", heading.group(1)).strip(" -")
             continue
         parts = [part.strip() for part in raw_line.split(";")]
         if len(parts) < 8 or not parts[0].isdigit():
