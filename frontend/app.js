@@ -572,6 +572,15 @@
     }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
   }
 
+  const menuToggle=$("#mobile-menu-toggle"),topbar=document.querySelector(".topbar");
+  menuToggle?.addEventListener("click",()=>{
+    const open=topbar.classList.toggle("menu-open");
+    menuToggle.setAttribute("aria-expanded",open?"true":"false");
+  });
+  $("#primary-nav")?.querySelectorAll("a").forEach(link=>link.addEventListener("click",()=>{
+    topbar?.classList.remove("menu-open");
+    menuToggle?.setAttribute("aria-expanded","false");
+  }));
   $("#stock-export")?.addEventListener("click",()=>{
     if(!state.selectedStock||!state.stockHistoryRows.length)return;
     const grouped=groupDisclosureRows(state.stockHistoryRows,state.stockPriceRows);
