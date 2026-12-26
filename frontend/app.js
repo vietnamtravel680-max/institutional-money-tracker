@@ -127,7 +127,7 @@
     ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-mf-value","stock-fii-value","stock-dii-value","stock-price-date","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
     emptyRow($("#stock-history-body"),19,message||"No quarterly disclosures found.");
     emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
-    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
+    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawGroupedBarChart("stock-fund-chart",[],[],{});
   }
   function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
   function groupDisclosureRows(rows, prices) {
@@ -242,7 +242,7 @@
     const exposurePath="rpc/get_stock_fund_exposure?p_isin="+encodeURIComponent(security.isin)+(from?"&p_from="+encodeURIComponent(from):"");
     const exposure=await getAll(exposurePath);
     if(!exposure.length){
-      drawLineChart("stock-fund-chart",[],[],{});
+      drawGroupedBarChart("stock-fund-chart",[],[],{});
       emptyRow($("#stock-funds-body"),3,"No current Top 100 mutual-fund portfolio rows found for this stock.");
       $("#stock-fund-count").textContent="0 funds";
       $("#stock-fund-note").textContent="No matched monthly holdings in the selected range.";
@@ -250,8 +250,8 @@
     }
     const dates=exposure.map(x=>x.report_month).sort();
     const byDate=new Map(exposure.map(x=>[x.report_month,x]));
-    drawLineChart("stock-fund-chart",dates.map(dateLabel),[
-      {name:"Reported fund value",color:"#159b82",values:dates.map(d=>Number(byDate.get(d).market_value_inr||0)/1e7)}
+    drawGroupedBarChart("stock-fund-chart",dates.map(dateLabel),[
+      {name:"Combined value across tracked funds",color:"#3978d7",values:dates.map(d=>Number(byDate.get(d).market_value_inr||0)/1e7)}
     ],{height:280,valueFormat:v=>"₹"+Number(v).toFixed(0)+" Cr"});
     const latestDate=dates[dates.length-1],latestAgg=byDate.get(latestDate);
     $("#stock-fund-count").textContent=(latestAgg.fund_count||0)+" funds";
@@ -550,6 +550,11 @@
   $("#stock-open")?.addEventListener("click",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);else $("#selected-stock-meta").textContent="No matched listed equity found. Choose a suggestion from the search list.";});
   $("#stock-search")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("#stock-open").click();});
   $("#stock-search")?.addEventListener("change",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);});
+  document.querySelectorAll("[data-owner-view]").forEach(button=>button.addEventListener("click",()=>{
+    state.stockInvestorView=button.dataset.ownerView;
+    document.querySelectorAll("[data-owner-view]").forEach(item=>item.classList.toggle("active",item===button));
+    if(state.selectedStock)loadStock(state.selectedStock.isin);
+  }));
   document.querySelectorAll("[data-stock-range]").forEach(b=>b.addEventListener("click",async()=>{state.stockRange=b.dataset.stockRange;document.querySelectorAll("[data-stock-range]").forEach(x=>x.classList.toggle("active",x===b));if(state.selectedStock)await loadStock(state.selectedStock.isin);}));
   document.querySelectorAll("[data-flow-range]").forEach(b=>b.addEventListener("click",async()=>{state.flowRange=b.dataset.flowRange;document.querySelectorAll("[data-flow-range]").forEach(x=>x.classList.toggle("active",x===b));try{const rows=await getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.asc");renderFlows(rows);}catch(e){console.error(e);}}));
   document.querySelectorAll("[data-screen-side]").forEach(b=>b.addEventListener("click",()=>{state.screenSide=b.dataset.screenSide;document.querySelectorAll("[data-screen-side]").forEach(x=>x.classList.toggle("active",x===b));renderScreener();}));
