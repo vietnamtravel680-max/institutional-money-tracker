@@ -43,6 +43,12 @@ try {
       holdingsRows: document.querySelectorAll("#holdings-body tr").length,
       flowChartPaths: document.querySelectorAll("#flows-chart path.series-line").length,
       navRows: document.querySelectorAll("#live-funds-body tr").length,
+      aumLatest: read("#aum-total-latest"),
+      aumGrowth: read("#aum-growth-three-year"),
+      aumAmcRows: document.querySelectorAll("#aum-amc-body tr").length,
+      aumTrendPaths: document.querySelectorAll("#top100-aum-chart path.series-line").length,
+      stockFundCount: read("#stock-fund-count"),
+      stockFundChartPaths: document.querySelectorAll("#stock-fund-chart path.series-line").length,
       coverageSummary: read("#coverage-summary"),
       configPresent: !!window.APP_CONFIG,
       appScriptLoaded: [...document.scripts].some(s => s.src.includes("app.js"))
@@ -70,6 +76,9 @@ try {
   if (metrics.positionValueChartPaths < 3) throw new Error("FII, DII and mutual-fund position value chart did not render.");
   if (!metrics.mutualFundPositionValue || metrics.mutualFundPositionValue === "—") throw new Error("Mutual-fund position value did not load.");
   if (!metrics.top100Coverage || metrics.top100Coverage === "—") throw new Error("Top 100 portfolio coverage did not load.");
+  if (!metrics.aumLatest || metrics.aumLatest === "—" || metrics.aumTrendPaths < 1) throw new Error("Top 100 AUM trend did not load.");
+  if (metrics.aumAmcRows < 1) throw new Error("AMC AUM concentration did not load.");
+  if (metrics.stockFundChartPaths < 1) throw new Error("Monthly stock fund-exposure chart did not load.");
 } finally {
   await browser.close();
 }
