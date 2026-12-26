@@ -9,7 +9,7 @@ from supabase import create_client
 UPSTREAM=os.environ.get("UPSTREAM_DIR","/tmp/india-mf")
 HOLDINGS=os.path.join(UPSTREAM,"portfolio","holdings")
 MANIFEST=os.path.join(UPSTREAM,"portfolio","manifest")
-TARGET_TOKENS=("360one","bandhan")
+TARGET_TOKENS=("360one","bandhan","hsbc")
 PARSER="amc-adapter-fallback-v1"
 
 def norm(s):
@@ -61,13 +61,14 @@ def main():
     inserted=0; pairs=0; matched_funds=set(); unmatched=[]
     for fund in targets:
         fname=target_norm[fund["id"]]
-        short_name=fname.replace("360one","").replace("bandhan","")
+        short_name=fname.replace("360one","").replace("bandhan","").replace("hsbc","")
         candidate_scores={}
         exact_keys=set()
         for slug,period,key in by_norm:
             if period<"2023-12" or period>"2026-11": continue
             if slug=="360one" and "360one" not in fname: continue
             if slug=="bandhan" and "bandhan" not in fname: continue
+            if slug=="hsbc" and "hsbc" not in fname: continue
             if fname in key or short_name in key:
                 exact_keys.add((slug,key))
                 candidate_scores[(slug,key)]=1.0
