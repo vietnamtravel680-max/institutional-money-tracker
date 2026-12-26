@@ -1,4 +1,4 @@
-name: Backfill 3Y and refresh quarterly stock-level FII DII ownership
+name: Import quarterly stock-level FII DII ownership
 on:
   workflow_dispatch:
   schedule:
@@ -24,7 +24,7 @@ jobs:
         with: {python-version: "3.11"}
       - name: Install dependencies
         run: pip install -r pipeline/requirements.txt python-dateutil curl_cffi
-      - name: Backfill three years and refresh new quarterly filings
+      - name: Import latest two quarters and retry missing issuer records
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
