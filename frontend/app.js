@@ -87,7 +87,7 @@
     ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-fii-value","stock-dii-value","stock-price-date","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
     emptyRow($("#stock-history-body"),14,message||"No quarterly disclosures found.");
     emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
-    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
+    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
   }
   function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
   function groupDisclosureRows(rows, prices) {
@@ -106,6 +106,9 @@
       const price=priceByQuarter.get(q.date);q.price=price?Number(price.close_price):null;q.priceDate=price?.price_date||null;
       q.fiiValue=q.fiiShares!=null&&q.price>0?q.fiiShares*q.price:null;q.diiValue=q.diiShares!=null&&q.price>0?q.diiShares*q.price:null;
       q.fiiValueCr=q.fiiValue==null?null:q.fiiValue/1e7;q.diiValueCr=q.diiValue==null?null:q.diiValue/1e7;
+      q.fiiDeltaValueCr=q.fiiDelta==null||q.price==null?null:q.fiiDelta*q.price/1e7;
+      q.diiDeltaValueCr=q.diiDelta==null||q.price==null?null:q.diiDelta*q.price/1e7;
+      q.netDeltaValueCr=q.fiiDeltaValueCr==null||q.diiDeltaValueCr==null?null:q.fiiDeltaValueCr+q.diiDeltaValueCr;
       q.source=q.FII?.source_url||q.DII?.source_url||q.MUTUAL_FUND?.source_url||null;
       return q;
     });
@@ -130,16 +133,20 @@
     $("#stock-fii-shares-change").textContent=latest.fiiDelta==null?"Reported share count":"Δ "+sharesCr(latest.fiiDelta)+" vs prior";
     $("#stock-dii-shares-change").textContent=latest.diiDelta==null?"Reported share count":"Δ "+sharesCr(latest.diiDelta)+" vs prior";
     $("#stock-mf-change").textContent=latest.mfPct==null?"No separate MF fact in this filing":"Subset of total DII";
-    $("#stock-fii-net").textContent=latest.fiiDelta==null?"—":(latest.fiiDelta>0?"+":"")+sharesCr(latest.fiiDelta);
-    $("#stock-dii-net").textContent=latest.diiDelta==null?"—":(latest.diiDelta>0?"+":"")+sharesCr(latest.diiDelta);
-    $("#stock-net-change").textContent=latest.netDelta==null?"—":(latest.netDelta>0?"+":"")+sharesCr(latest.netDelta);
+    const signedCr=v=>v==null?"—":(v>0?"+":"")+fmt(v,1)+" Cr";
+    $("#stock-fii-net").textContent=signedCr(latest.fiiDeltaValueCr);
+    $("#stock-dii-net").textContent=signedCr(latest.diiDeltaValueCr);
+    $("#stock-net-change").textContent=signedCr(latest.netDeltaValueCr);
+    $("#stock-fii-net-note").textContent="Δ "+(latest.fiiDelta==null?"—":sharesCr(latest.fiiDelta))+" × "+fmt(latest.price,2)+" close";
+    $("#stock-dii-net-note").textContent="Δ "+(latest.diiDelta==null?"—":sharesCr(latest.diiDelta))+" × "+fmt(latest.price,2)+" close";
     $("#stock-history-count").textContent=visible.length+" quarters";
     const body=$("#stock-history-body");body.replaceChildren();
     if(!visible.length)emptyRow(body,14,"No records in the selected time range.");
     [...visible].reverse().forEach(q=>{
       const source=document.createElement("a");source.className="source-link";source.href=q.source||"#";source.target="_blank";source.rel="noopener";source.textContent=q.source?"Open filing ↗":"—";
       const deltaText=v=>v==null?"—":(v>0?"+":"")+fmt(v,0);
-      appendRow(body,[dateLabel(q.date),dateLabel(q.priceDate),fmt(q.price,2),pct(q.fiiPct),fmt(q.fiiShares,0),deltaText(q.fiiDelta),q.fiiValue==null?"—":moneyCr(q.fiiValue),pct(q.diiPct),fmt(q.diiShares,0),deltaText(q.diiDelta),q.diiValue==null?"—":moneyCr(q.diiValue),pct(q.mfPct),deltaText(q.netDelta),source]);
+      const equivText=v=>v==null?"—":(v>0?"+":"")+fmt(v,1);
+      appendRow(body,[dateLabel(q.date),dateLabel(q.priceDate),fmt(q.price,2),pct(q.fiiPct),fmt(q.fiiShares,0),deltaText(q.fiiDelta),equivText(q.fiiDeltaValueCr),q.fiiValue==null?"—":moneyCr(q.fiiValue),pct(q.diiPct),fmt(q.diiShares,0),deltaText(q.diiDelta),equivText(q.diiDeltaValueCr),q.diiValue==null?"—":moneyCr(q.diiValue),pct(q.mfPct),equivText(q.netDeltaValueCr),source]);
     });
     const dates=visible.map(q=>q.date);
     drawLineChart("stock-ownership-chart",dates,[
@@ -155,6 +162,11 @@
       {name:"FII / FPI position value",color:"#3978d7",values:visible.map(q=>q.fiiValueCr)},
       {name:"Total DII position value",color:"#159b82",values:visible.map(q=>q.diiValueCr)}
     ],{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
+    drawLineChart("stock-change-chart",dates,[
+      {name:"FII / FPI quantity change equivalent",color:"#3978d7",values:visible.map(q=>q.fiiDeltaValueCr)},
+      {name:"Total DII quantity change equivalent",color:"#159b82",values:visible.map(q=>q.diiDeltaValueCr)}
+    ],{height:280,valueFormat:v=>(v>0?"+":"")+Number(v).toFixed(0)+" Cr"});
+    $("#stock-change-note").textContent="For each quarter, Δ shares × that quarter's closing price. This estimates the value equivalent of the disclosed share-count change. It is not actual transaction cash flow and may reflect corporate actions or reporting changes.";
     $("#stock-value-note").textContent="Position value = reported institutional shares × NSE close on or before quarter end. Latest price date: "+(latest.priceDate?dateLabel(latest.priceDate):"not available")+". This is not quarterly net buying/selling.";
     $("#ownership-chart-note").textContent=visible.length+" reported quarters shown · history in database: "+dateLabel(grouped[0].date)+" to "+dateLabel(grouped[grouped.length-1].date);
   }
