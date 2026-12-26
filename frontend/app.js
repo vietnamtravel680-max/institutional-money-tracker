@@ -212,7 +212,8 @@
         getAll("funds?select=scheme_code&ranking_date=not.is.null"),
         getJson("scheme_aum_history?select=report_period&order=report_period.desc&limit=1"),
         getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
-        getAll("funds?select=id,scheme_name")
+        getAll("funds?select=id,scheme_name"),
+        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1")
       ]);
       const aumMetric = document.querySelector("#aum-scheme-metric");
       const rankedMetric = document.querySelector("#ranked-fund-metric");
