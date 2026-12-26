@@ -11,6 +11,8 @@
   const rankingAsof = document.querySelector("#ranking-asof");
   const holdingsBody = document.querySelector("#holdings-body");
   const holdingsAsof = document.querySelector("#holdings-asof");
+  const changesBody = document.querySelector("#changes-body");
+  const changesAsof = document.querySelector("#changes-asof");
   const pageSize = 50;
   let rows = [];
   let filtered = [];
@@ -114,6 +116,41 @@
     if (holdingsAsof) holdingsAsof.textContent = reportDate ? "Portfolio date: " + reportDate : "No portfolio snapshot yet";
   }
 
+  function renderChanges(changes, fundRows, reportDate) {
+    if (!changesBody) return;
+    changesBody.replaceChildren();
+    const fundNames = new Map(fundRows.map(f => [f.id, f.scheme_name]));
+    const grouped = new Map();
+    for (const item of changes) {
+      if (!item.isin) continue;
+      if (!grouped.has(item.isin)) grouped.set(item.isin, {
+        isin:item.isin, name:item.security_name, increased:new Set(), reduced:new Set(),
+        newEntries:new Set(), exits:new Set(), netQty:0, netValue:0
+      });
+      const g = grouped.get(item.isin);
+      const fund = fundNames.get(item.fund_id) || "SBI scheme";
+      if (item.change_type === "INCREASED") g.increased.add(fund);
+      if (item.change_type === "REDUCED") g.reduced.add(fund);
+      if (item.change_type === "NEW_ENTRY") g.newEntries.add(fund);
+      if (item.change_type === "EXIT") g.exits.add(fund);
+      g.netQty += Number(item.quantity_change || 0);
+      g.netValue += Number(item.value_change_inr || 0);
+    }
+    const items = [...grouped.values()].sort((x,y) => y.netValue-x.netValue).slice(0,20);
+    if (!items.length) {
+      const tr=document.createElement("tr"); const td=cell("No monthly change data available yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); changesBody.appendChild(tr);
+    } else {
+      for (const item of items) {
+        const tr=document.createElement("tr");
+        tr.append(cell(item.name),cell(item.increased.size),cell(item.reduced.size),
+          cell(item.netQty.toLocaleString("en-IN",{maximumFractionDigits:0})),
+          cell((item.netValue/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})));
+        changesBody.appendChild(tr);
+      }
+    }
+    if (changesAsof) changesAsof.textContent = reportDate ? "Change vs previous month · " + reportDate : "No monthly comparison yet";
+  }
+
   function render() {
     if (!tbody) return;
     tbody.replaceChildren();
@@ -167,7 +204,7 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds] = await Promise.all([
+      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, portfolioFunds, latestChange] = await Promise.all([
         getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
         getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
         getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
