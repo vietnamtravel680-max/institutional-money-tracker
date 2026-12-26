@@ -143,7 +143,10 @@ def main():
             candidates=list(dict.fromkeys(candidates))
             if not candidates:
                 exact=global_lookup.get(norm(fund["scheme_name"]),[])
-                candidates.extend(exact)
+                if len(exact)==1:
+                    candidates.extend(exact)
+                elif len(exact)>1:
+                    print("AMBIGUOUS_GLOBAL_NAME",fund["scheme_name"],len(exact))
             candidates=list(dict.fromkeys(candidates))
             if not candidates:
                 # Conservative fuzzy match only inside the same AMFI AMC where possible.
