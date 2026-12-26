@@ -7,6 +7,8 @@
   const countEl = document.querySelector("#scheme-count");
   const asofEl = document.querySelector("#nav-asof");
   const pageEl = document.querySelector("#scheme-page");
+  const topFundsBody = document.querySelector("#top-funds-body");
+  const rankingAsof = document.querySelector("#ranking-asof");
   const pageSize = 50;
   let rows = [];
   let filtered = [];
@@ -62,6 +64,26 @@
     return td;
   }
 
+  function renderTopFunds(items) {
+    if (!topFundsBody) return;
+    topFundsBody.replaceChildren();
+    if (!items.length) {
+      const tr = document.createElement("tr");
+      const td = cell("No funds currently meet all ranking data requirements.");
+      td.colSpan = 6; td.className = "empty"; tr.appendChild(td); topFundsBody.appendChild(tr); return;
+    }
+    items.forEach((fund, index) => {
+      const tr = document.createElement("tr");
+      const aumCr = fund.latest_aum_inr == null ? "—" : (Number(fund.latest_aum_inr) / 10000000).toLocaleString("en-IN", {maximumFractionDigits: 0});
+      tr.append(cell(index + 1), cell(fund.scheme_name), cell(aumCr),
+        cell(fund.return_1y_pct == null ? "—" : Number(fund.return_1y_pct).toFixed(2) + "%"),
+        cell(fund.return_3y_cagr_pct == null ? "—" : Number(fund.return_3y_cagr_pct).toFixed(2) + "%"),
+        cell(fund.ranking_score == null ? "—" : Number(fund.ranking_score).toFixed(2)));
+      topFundsBody.appendChild(tr);
+    });
+    if (rankingAsof) rankingAsof.textContent = items[0]?.ranking_date ? "Ranking date: " + items[0].ranking_date : "Ranking updated";
+  }
+
   function render() {
     if (!tbody) return;
     tbody.replaceChildren();
@@ -115,10 +137,12 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs] = await Promise.all([
+      const [funds, navs, topFunds] = await Promise.all([
         getAll("funds?select=scheme_code,scheme_name&order=scheme_code.asc"),
-        getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc")
+        getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
+        getAll("funds?select=scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc")
       ]);
+      renderTopFunds(topFunds);
       const names = new Map(funds.map(f => [f.scheme_code, f.scheme_name]));
       rows = navs.map(n => ({
         ...n,
@@ -130,7 +154,7 @@
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
       if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". NAV is updated as AMFI publishes it; portfolio holdings and institutional flows are separate data feeds and are not live yet.";
+      if (noticeEl) noticeEl.textContent = "Live data connected: " + rows.length.toLocaleString("en-IN") + " scheme NAV records for " + latestDate + ". Official AMFI quarterly AUM is stored for 8,583 schemes (latest report: 30 Sep 2026). The ranked top-100 list uses the agreed 50% AUM / 30% 3Y CAGR / 20% 1Y return methodology. Monthly portfolio holdings and institutional flows are still being built.";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
