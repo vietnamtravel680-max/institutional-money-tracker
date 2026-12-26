@@ -1,8 +1,8 @@
-name: Import quarterly stock-level FII DII ownership
+name: Backfill 3Y and refresh quarterly stock-level FII DII ownership
 on:
   workflow_dispatch:
   schedule:
-    # After quarterly shareholding-pattern filings are due.
+    # Runs after quarterly shareholding-pattern filing deadlines.
     - cron: "30 4 25 1,4,7,10 *"
   push:
     branches: [main]
@@ -24,7 +24,7 @@ jobs:
         with: {python-version: "3.11"}
       - name: Install dependencies
         run: pip install -r pipeline/requirements.txt python-dateutil curl_cffi
-      - name: Import latest quarterly ownership filings
+      - name: Backfill three years and refresh new quarterly filings
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

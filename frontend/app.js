@@ -1,405 +1,327 @@
 (() => {
+  "use strict";
   const config = window.APP_CONFIG || {};
-  const statusEl = document.querySelector(".status");
-  const noticeEl = document.querySelector(".notice");
-  const tbody = document.querySelector("#live-funds-body");
-  const searchEl = document.querySelector("#scheme-search");
-  const countEl = document.querySelector("#scheme-count");
-  const asofEl = document.querySelector("#nav-asof");
-  const pageEl = document.querySelector("#scheme-page");
-  const topFundsBody = document.querySelector("#top-funds-body");
-  const rankingAsof = document.querySelector("#ranking-asof");
-  const holdingsBody = document.querySelector("#holdings-body");
-  const holdingsAsof = document.querySelector("#holdings-asof");
-  const changesBody = document.querySelector("#changes-body");
-  const changesAsof = document.querySelector("#changes-asof");
-  const flowMetric = document.querySelector("#flow-date-metric");
-  const flowDateLabel = document.querySelector("#flow-date-label");
-  const flowAsOf = document.querySelector("#flow-asof");
-  const flowBody = document.querySelector("#flow-body");
-  const flowChart = document.querySelector("#flows-chart");
-  const ownershipBody = document.querySelector("#ownership-body");
-  const ownershipAsOf = document.querySelector("#ownership-asof");
-  const ownershipChangeBody = document.querySelector("#ownership-change-body");
-  const aumHistoryBody = document.querySelector("#aum-history-body");
-  const pageSize = 50;
-  let rows = [];
-  let filtered = [];
-  let page = 0;
-
-  function setStatus(ok, message) {
-    if (statusEl) {
-      statusEl.textContent = message;
-      statusEl.style.color = ok ? "#6ee7c2" : "#f4c779";
-      statusEl.style.borderColor = ok ? "#28594d" : "#5a482b";
-    }
-  }
-
-  function apiHeaders() {
-    return {
-      apikey: config.supabasePublishableKey,
-      Authorization: "Bearer " + config.supabasePublishableKey,
-      Accept: "application/json"
-    };
-  }
-
+  const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
+  const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
+  const $ = (s) => document.querySelector(s);
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", selectedStock: null, screenSide: "all", screenRows: [] };
+  const PAGE_SIZE = 50;
+  const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
+  const compact = (v) => {
+    if (v == null || !Number.isFinite(Number(v))) return "—";
+    const n = Number(v), a = Math.abs(n);
+    if (a >= 1e7) return (n/1e7).toLocaleString("en-IN",{maximumFractionDigits:2})+" Cr";
+    if (a >= 1e5) return (n/1e5).toLocaleString("en-IN",{maximumFractionDigits:2})+" L";
+    return n.toLocaleString("en-IN",{maximumFractionDigits:0});
+  };
+  const pct = (v) => v == null ? "—" : fmt(v,2)+"%";
+  const pp = (v) => v == null ? "—" : (Number(v)>0?"+":"")+fmt(v,2)+" pp";
+  const sharesCr = (v) => v == null ? "—" : (Number(v)/1e7).toLocaleString("en-IN",{maximumFractionDigits:2})+" Cr";
+  const moneyCr = (v) => v == null ? "—" : (Number(v)/1e7).toLocaleString("en-IN",{maximumFractionDigits:2});
+  const dateLabel = (s) => s ? new Date(s+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}) : "—";
+  function setStatus(mode, text) { const el=$("#connection-status"); if(!el)return; el.classList.remove("ok","error"); if(mode)el.classList.add(mode); el.textContent=""; const dot=document.createElement("i"); el.append(dot,document.createTextNode(" "+text)); }
   async function getJson(path) {
-    const response = await fetch(config.supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + path, {
-      headers: apiHeaders()
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error("Supabase returned " + response.status + ": " + detail.slice(0, 240));
-    }
-    const data = await response.json();
-    return Array.isArray(data) ? data : [];
+    const res = await fetch(root+path,{headers});
+    if(!res.ok) throw new Error("Supabase "+res.status+" on "+path+": "+(await res.text()).slice(0,180));
+    const data=await res.json(); return Array.isArray(data)?data:[];
   }
-
   async function getAll(path) {
-    const all = [];
-    for (let start = 0; ; start += 1000) {
-      const response = await fetch(config.supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + path, {
-        headers: { ...apiHeaders(), Range: start + "-" + (start + 999) }
-      });
-      if (!response.ok) {
-        const detail = await response.text();
-        throw new Error("Supabase returned " + response.status + ": " + detail.slice(0, 240));
-      }
-      const batch = await response.json();
-      if (!Array.isArray(batch)) throw new Error("Supabase returned an unexpected non-array result for " + path);
-      all.push(...batch);
-      if (batch.length < 1000) break;
+    const all=[];
+    for(let start=0; ;start+=1000){
+      const res=await fetch(root+path,{headers:{...headers,Range:start+"-"+(start+999)}});
+      if(!res.ok) throw new Error("Supabase "+res.status+" on "+path+": "+(await res.text()).slice(0,180));
+      const batch=await res.json(); if(!Array.isArray(batch))throw new Error("Unexpected data for "+path);
+      all.push(...batch); if(batch.length<1000)break;
     }
     return all;
   }
+  function cell(text, cls) { const td=document.createElement("td"); td.textContent=text==null?"—":String(text); if(cls)td.className=cls; return td; }
+  function emptyRow(body, cols, text) { if(!body)return; body.replaceChildren(); const tr=document.createElement("tr"),td=cell(text,"empty-cell"); td.colSpan=cols;tr.append(td);body.append(tr); }
+  function appendRow(body, cells, className) { const tr=document.createElement("tr"); if(className)tr.className=className; for(const c of cells)tr.append(c instanceof Node?c:cell(c)); body.append(tr); return tr; }
+  function svgEl(tag,attrs,text) { const el=document.createElementNS("http://www.w3.org/2000/svg",tag); Object.entries(attrs||{}).forEach(([k,v])=>el.setAttribute(k,String(v))); if(text!=null)el.textContent=text; return el; }
+  function tickNum(v) { const a=Math.abs(v); if(a>=1e7)return (v/1e7).toFixed(1)+"Cr";if(a>=1e5)return (v/1e5).toFixed(1)+"L";if(a>=1000)return (v/1000).toFixed(1)+"k";return Number(v).toFixed(1); }
 
-  function cell(value) {
-    const td = document.createElement("td");
-    td.textContent = value == null || value === "" ? "—" : String(value);
-    return td;
-  }
-
-  function renderTopFunds(items) {
-    if (!topFundsBody) return;
-    topFundsBody.replaceChildren();
-    if (!items.length) {
-      const tr = document.createElement("tr");
-      const td = cell("No funds currently meet all ranking data requirements.");
-      td.colSpan = 6; td.className = "empty"; tr.appendChild(td); topFundsBody.appendChild(tr); return;
+  function drawLineChart(id, labels, series, options={}) {
+    const svg=$("#"+id); if(!svg)return; svg.replaceChildren();
+    const W=options.width||920,H=options.height||300,L=64,R=18,T=20,B=42, pw=W-L-R,ph=H-T-B;
+    svg.setAttribute("viewBox","0 0 "+W+" "+H);
+    const values=series.flatMap(s=>s.values.filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number));
+    if(!values.length||!labels.length){svg.append(svgEl("text",{x:W/2,y:H/2,"text-anchor":"middle",class:"chart-empty-text"},"No verified history is available for this stock yet."));return;}
+    let min=Math.min(0,...values),max=Math.max(0,...values); if(min===max){min-=1;max+=1;} const spread=max-min||1;
+    const xAt=i=>labels.length<=1?L+pw/2:L+i*pw/(labels.length-1);
+    const yAt=v=>T+(max-Number(v))/spread*ph;
+    for(let i=0;i<=4;i++){
+      const val=max-spread*i/4,y=T+ph*i/4;
+      svg.append(svgEl("line",{x1:L,x2:W-R,y1:y,y2:y,class:"gridline"}));
+      svg.append(svgEl("text",{x:L-8,y:y+4,"text-anchor":"end",class:"axis-text"},options.valueFormat?options.valueFormat(val):tickNum(val)));
     }
-    items.forEach((fund, index) => {
-      const tr = document.createElement("tr");
-      const aumCr = fund.latest_aum_inr == null ? "—" : (Number(fund.latest_aum_inr) / 10000000).toLocaleString("en-IN", {maximumFractionDigits: 0});
-      tr.append(cell(index + 1), cell(fund.scheme_name), cell(aumCr),
-        cell(fund.return_1y_pct == null ? "—" : Number(fund.return_1y_pct).toFixed(2) + "%"),
-        cell(fund.return_3y_cagr_pct == null ? "—" : Number(fund.return_3y_cagr_pct).toFixed(2) + "%"),
-        cell(fund.ranking_score == null ? "—" : Number(fund.ranking_score).toFixed(2)));
-      topFundsBody.appendChild(tr);
-    });
-    if (rankingAsof) rankingAsof.textContent = items[0]?.ranking_date ? "Ranking date: " + items[0].ranking_date : "Ranking updated";
-  }
-
-  function renderHoldings(items, reportDate) {
-    if (!holdingsBody) return;
-    holdingsBody.replaceChildren();
-    const rows = items.slice(0,25);
-    if (!rows.length) {
-      const tr=document.createElement("tr"); const td=cell("No listed-equity holdings found for this report.");
-      td.colSpan=4; td.className="empty"; tr.appendChild(td); holdingsBody.appendChild(tr);
-    } else {
-      for (const item of rows) {
-        const tr=document.createElement("tr");
-        const names=Array.isArray(item.fund_names)?item.fund_names:[];
-        tr.append(cell(item.security_name),cell(item.fund_count),
-          cell((Number(item.market_value_inr||0)/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})),
-          cell(names.join(", ")));
-        holdingsBody.appendChild(tr);
-      }
-    }
-    if (holdingsAsof) holdingsAsof.textContent = reportDate ? "Portfolio date: " + reportDate : "No portfolio snapshot yet";
-  }
-
-  function renderChanges(items, reportDate) {
-    if (!changesBody) return;
-    changesBody.replaceChildren();
-    const rows=items.filter(x=>Number(x.net_quantity||0)!==0).slice(0,20);
-    if (!rows.length) {
-      const tr=document.createElement("tr"); const td=cell("No monthly change data available yet.");
-      td.colSpan=5; td.className="empty"; tr.appendChild(td); changesBody.appendChild(tr);
-    } else {
-      for (const item of rows) {
-        const tr=document.createElement("tr");
-        tr.append(cell(item.security_name),cell(item.increased_funds),cell(item.reduced_funds),
-          cell(Number(item.net_quantity).toLocaleString("en-IN",{maximumFractionDigits:0})),
-          cell((Number(item.net_value_inr||0)/10000000).toLocaleString("en-IN",{maximumFractionDigits:1})));
-        changesBody.appendChild(tr);
-      }
-    }
-    if (changesAsof) changesAsof.textContent = reportDate ? "Change vs previous month · " + reportDate : "No monthly comparison yet";
-  }
-
-  function renderAumHistory(items) {
-    if (!aumHistoryBody) return;
-    aumHistoryBody.replaceChildren();
-    if (!items.length) {
-      const tr=document.createElement("tr"); const td=cell("Quarterly AUM history is being backfilled from AMFI.");
-      td.colSpan=3; td.className="empty"; tr.appendChild(td); aumHistoryBody.appendChild(tr); return;
-    }
-    for (const item of items.slice(0,16)) {
-      const tr=document.createElement("tr");
-      tr.append(cell(item.report_period),
-        cell(Number(item.total_aum_crore||0).toLocaleString("en-IN",{maximumFractionDigits:0})),
-        cell(Number(item.schemes_with_aum||0).toLocaleString("en-IN")));
-      aumHistoryBody.appendChild(tr);
-    }
-  }
-
-  function renderOwnership(items) {
-    if (!ownershipBody) return;
-    ownershipBody.replaceChildren();
-    if (!items.length) {
-      const tr=document.createElement("tr"); const td=cell("No verified quarterly ownership records are available yet.");
-      td.colSpan=5; td.className="empty"; tr.appendChild(td); ownershipBody.appendChild(tr);
-      if (ownershipAsOf) ownershipAsOf.textContent="Quarterly ownership data not yet available";
-      return;
-    }
-    const reportDate=items[0].quarter_end;
-    for (const item of items.slice(0,50)) {
-      const tr=document.createElement("tr");
-      const pct=v=>v==null?"—":Number(v).toFixed(2)+"%";
-      tr.append(cell(item.issuer_name+" · "+item.issuer_isin),
-        cell(pct(item.fii_pct)),cell(pct(item.dii_pct)),cell(pct(item.mutual_fund_pct)),cell(item.quarter_end));
-      ownershipBody.appendChild(tr);
-    }
-    if (ownershipAsOf) ownershipAsOf.textContent="Latest disclosure: "+reportDate+" · showing top "+Math.min(items.length,50)+" of "+items.length+" issuers by FII ownership";
-  }
-
-  function renderOwnershipChanges(items) {
-    if (!ownershipChangeBody) return;
-    ownershipChangeBody.replaceChildren();
-    if (!items.length) {
-      const tr=document.createElement("tr"); const td=cell("No comparable quarterly ownership records yet.");
-      td.colSpan=5; td.className="empty"; tr.appendChild(td); ownershipChangeBody.appendChild(tr); return;
-    }
-    const pp=v=>v==null?"—":(Number(v)>0?"+":"")+Number(v).toFixed(2)+" pp";
-    for (const item of items.slice(0,50)) {
-      const tr=document.createElement("tr");
-      tr.append(cell(item.issuer_name+" · "+item.issuer_isin),
-        cell(pp(item.fii_change_pp)),cell(pp(item.dii_change_pp)),
-        cell(pp(item.mutual_fund_change_pp)),cell(item.latest_quarter));
-      ownershipChangeBody.appendChild(tr);
-    }
-  }
-
-  function renderFlows(rows) {
-    const combined = rows.filter(x => x.market_segment === "NSE+BSE+MSEI");
-    const history = rows.filter(x => x.market_segment === "NSE-CATEGORY-HISTORICAL");
-    const combinedDates = [...new Set(combined.map(x => x.flow_date))].sort();
-    const historyDates = [...new Set(history.map(x => x.flow_date))].sort();
-    const byDate = new Map();
-    for (const row of history) {
-      if (!byDate.has(row.flow_date)) byDate.set(row.flow_date, {});
-      byDate.get(row.flow_date)[row.investor_type] = Number(row.net_value_inr_cr || 0);
-    }
-    if (flowMetric) flowMetric.textContent = combinedDates.length ? combinedDates[combinedDates.length - 1] : "—";
-    if (flowDateLabel) flowDateLabel.textContent = "Latest combined exchange session";
-    if (flowAsOf) flowAsOf.textContent = historyDates.length
-      ? "NSE historical series: " + historyDates[0] + " to " + historyDates[historyDates.length - 1] + " · " + historyDates.length + " sessions"
-      : "Historical NSE series is being loaded";
-    if (flowBody) {
-      flowBody.replaceChildren();
-      const latestRows = combined.filter(x => x.flow_date === (combinedDates[combinedDates.length - 1] || "")).sort((a,b) => a.investor_type.localeCompare(b.investor_type));
-      if (!latestRows.length) {
-        const tr=document.createElement("tr"); const td=cell("No official combined exchange flow rows yet."); td.colSpan=5; td.className="empty"; tr.appendChild(td); flowBody.appendChild(tr);
-      } else {
-        for (const x of latestRows) {
-          const tr=document.createElement("tr");
-          tr.append(cell(x.flow_date),cell(x.investor_type === "FII" ? "FII / FPI" : "DII"),
-            cell(x.buy_value_inr_cr == null ? "—" : Number(x.buy_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
-            cell(x.sell_value_inr_cr == null ? "—" : Number(x.sell_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})),
-            cell(Number(x.net_value_inr_cr).toLocaleString("en-IN",{maximumFractionDigits:2})));
-          flowBody.appendChild(tr);
-        }
-      }
-    }
-    if (!flowChart) return;
-    flowChart.replaceChildren();
-    const NS="http://www.w3.org/2000/svg", W=900, H=240, left=48, right=18, top=18, bottom=34;
-    const plotW=W-left-right, plotH=H-top-bottom, mid=top+plotH/2;
-    const series=historyDates.map(d=>({date:d,fii:byDate.get(d)?.FII ?? null,dii:byDate.get(d)?.DII ?? null}));
-    const maxAbs=Math.max(1,...series.flatMap(x=>[x.fii,x.dii].filter(v=>v!=null).map(Math.abs)));
-    const xAt=i=>series.length<=1?left+plotW/2:left+i*plotW/(series.length-1);
-    const yAt=v=>mid-(v/maxAbs)*(plotH/2-8);
-    const add=(tag,attrs,textValue)=>{const e=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs||{}))e.setAttribute(k,String(v)); if(textValue!=null)e.textContent=textValue; flowChart.appendChild(e); return e;};
-    add("line",{x1:left,x2:W-right,y1:mid,y2:mid,stroke:"#52627a","stroke-width":1});
-    add("text",{x:8,y:top+5,fill:"#91a2b9","font-size":10},maxAbs.toLocaleString("en-IN",{maximumFractionDigits:0}));
-    add("text",{x:8,y:H-bottom+3,fill:"#91a2b9","font-size":10},(-maxAbs).toLocaleString("en-IN",{maximumFractionDigits:0}));
-    for (const [key,color] of [["fii","#80aaff"],["dii","#6ee7c2"]]) {
-      let segment=[];
-      const drawSegment=()=>{if(segment.length>1)add("polyline",{points:segment.join(" "),fill:"none",stroke:color,"stroke-width":2.5,"stroke-linejoin":"round","stroke-linecap":"round"});segment=[];};
-      series.forEach((x,i)=>{
-        if(x[key]==null){drawSegment();return;}
-        const px=xAt(i),py=yAt(x[key]);
-        segment.push(px+","+py);
-        add("circle",{cx:px,cy:py,r:series.length>35?1.8:4,fill:color});
+    if(min<0&&max>0)svg.append(svgEl("line",{x1:L,x2:W-R,y1:yAt(0),y2:yAt(0),class:"chart-zero"}));
+    const marks=[0,Math.floor((labels.length-1)/2),labels.length-1].filter((x,i,a)=>a.indexOf(x)===i);
+    for(const i of marks)svg.append(svgEl("text",{x:xAt(i),y:H-12,"text-anchor":i===0?"start":i===labels.length-1?"end":"middle",class:"axis-text"},labels[i]));
+    series.forEach(s=>{
+      let d="", segment=false;
+      s.values.forEach((v,i)=>{
+        if(v==null||!Number.isFinite(Number(v))){segment=false;return;}
+        const p=xAt(i)+","+yAt(v); d+=(segment?" L ":"M ")+p;segment=true;
       });
-      drawSegment();
-    }
-    if (historyDates.length) {
-      add("text",{x:left,y:H-8,fill:"#91a2b9","font-size":10},historyDates[0]);
-      add("text",{x:W-right,y:H-8,fill:"#91a2b9","font-size":10,"text-anchor":"end"},historyDates[historyDates.length-1]);
-    }
-    if (!series.length) add("text",{x:W/2,y:H/2,fill:"#91a2b9","font-size":13,"text-anchor":"middle"},"Waiting for NSE historical flow data");
+      svg.append(svgEl("path",{d, class:"series-line",stroke:s.color}));
+      if(labels.length<=55) s.values.forEach((v,i)=>{
+        if(v==null||!Number.isFinite(Number(v)))return;
+        const dot=svgEl("circle",{cx:xAt(i),cy:yAt(v),r:3.3,fill:s.color,class:"series-dot"});
+        dot.append(svgEl("title",{},labels[i]+" · "+s.name+": "+(options.valueFormat?options.valueFormat(v):fmt(v,2))));
+        svg.append(dot);
+      });
+    });
   }
 
-  function render() {
-    if (!tbody) return;
-    tbody.replaceChildren();
-    const start = page * pageSize;
-    const visible = filtered.slice(start, start + pageSize);
-    if (!visible.length) {
-      const tr = document.createElement("tr");
-      const td = cell("No schemes match your search.");
-      td.colSpan = 5;
-      td.className = "empty";
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-    } else {
-      for (const item of visible) {
-        const tr = document.createElement("tr");
-        tr.append(
-          cell(item.scheme_name),
-          cell(item.plan),
-          cell(item.option),
-          cell(Number(item.nav).toFixed(4)),
-          cell(item.nav_date)
-        );
-        tbody.appendChild(tr);
-      }
+  function setStockEmpty(message) {
+    $("#selected-stock-name").textContent="Select a stock"; $("#selected-stock-symbol").textContent="—";
+    $("#selected-stock-meta").textContent=message||"Quarterly NSE shareholding-pattern disclosures";
+    $("#selected-stock-date").textContent="No selected company";
+    ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
+    emptyRow($("#stock-history-body"),10,message||"No quarterly disclosures found.");
+    emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
+    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawLineChart("stock-fund-chart",[],[],{});
+  }
+  function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
+  function groupDisclosureRows(rows) {
+    const map=new Map();
+    rows.forEach(r=>{if(!map.has(r.quarter_end))map.set(r.quarter_end,{date:r.quarter_end});map.get(r.quarter_end)[r.investor_type]=r;});
+    const all=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date));
+    return all.map((q,i)=>{
+      const prev=all[i-1]||{};
+      const delta=(now,old,key)=>now&&old&&now[key]!=null&&old[key]!=null?Number(now[key])-Number(old[key]):null;
+      q.fiiShares=q.FII?.shares_held??null;q.diiShares=q.DII?.shares_held??null;q.mfShares=q.MUTUAL_FUND?.shares_held??null;
+      q.fiiPct=q.FII?.holding_pct??null;q.diiPct=q.DII?.holding_pct??null;q.mfPct=q.MUTUAL_FUND?.holding_pct??null;
+      q.fiiDelta=delta(q.FII,prev.FII,"shares_held");q.diiDelta=delta(q.DII,prev.DII,"shares_held");
+      q.fiiPp=delta(q.FII,prev.FII,"holding_pct");q.diiPp=delta(q.DII,prev.DII,"holding_pct");
+      q.netDelta=q.fiiDelta==null||q.diiDelta==null?null:q.fiiDelta+q.diiDelta;
+      q.source=q.FII?.source_url||q.DII?.source_url||q.MUTUAL_FUND?.source_url||null;
+      return q;
+    });
+  }
+  function renderStockHistory(rows, security) {
+    const grouped=groupDisclosureRows(rows);
+    const latest=grouped[grouped.length-1],previous=grouped[grouped.length-2];
+    if(!latest){setStockEmpty("No quarterly shareholding-pattern disclosures were found for this tracked equity.");return;}
+    const cut=getRangeCutoff(state.stockRange),visible=grouped.filter(q=>!cut||q.date>=cut);
+    $("#selected-stock-name").textContent=security.security_name||security.issuer_name||"Tracked stock";
+    $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
+    $("#selected-stock-meta").textContent=(security.issuer_name||security.security_name||"NSE-listed equity")+" · quarterly disclosed ownership";
+    $("#selected-stock-date").textContent="Latest disclosure: "+dateLabel(latest.date);
+    $("#stock-fii-pct").textContent=pct(latest.fiiPct);$("#stock-dii-pct").textContent=pct(latest.diiPct);
+    $("#stock-fii-shares").textContent=sharesCr(latest.fiiShares);$("#stock-dii-shares").textContent=sharesCr(latest.diiShares);
+    $("#stock-mf-pct").textContent=pct(latest.mfPct);
+    $("#stock-fii-change").textContent=previous&&latest.fiiPp!=null?"Quarter change "+pp(latest.fiiPp):"Latest disclosed stake";
+    $("#stock-dii-change").textContent=previous&&latest.diiPp!=null?"Quarter change "+pp(latest.diiPp):"Includes mutual funds";
+    $("#stock-fii-shares-change").textContent=latest.fiiDelta==null?"Reported share count":"Δ "+sharesCr(latest.fiiDelta)+" vs prior";
+    $("#stock-dii-shares-change").textContent=latest.diiDelta==null?"Reported share count":"Δ "+sharesCr(latest.diiDelta)+" vs prior";
+    $("#stock-mf-change").textContent=latest.mfPct==null?"No separate MF fact in this filing":"Subset of total DII";
+    $("#stock-fii-net").textContent=latest.fiiDelta==null?"—":(latest.fiiDelta>0?"+":"")+sharesCr(latest.fiiDelta);
+    $("#stock-dii-net").textContent=latest.diiDelta==null?"—":(latest.diiDelta>0?"+":"")+sharesCr(latest.diiDelta);
+    $("#stock-net-change").textContent=latest.netDelta==null?"—":(latest.netDelta>0?"+":"")+sharesCr(latest.netDelta);
+    $("#stock-history-count").textContent=visible.length+" quarters";
+    const body=$("#stock-history-body");body.replaceChildren();
+    if(!visible.length)emptyRow(body,10,"No records in the selected time range.");
+    [...visible].reverse().forEach(q=>{
+      const source=document.createElement("a");source.className="source-link";source.href=q.source||"#";source.target="_blank";source.rel="noopener";source.textContent=q.source?"Open filing ↗":"—";
+      const deltaText=v=>v==null?"—":(v>0?"+":"")+fmt(v,0);
+      appendRow(body,[dateLabel(q.date),pct(q.fiiPct),fmt(q.fiiShares,0),deltaText(q.fiiDelta),pct(q.diiPct),fmt(q.diiShares,0),deltaText(q.diiDelta),pct(q.mfPct),deltaText(q.netDelta),source]);
+    });
+    const dates=visible.map(q=>q.date);
+    drawLineChart("stock-ownership-chart",dates,[
+      {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiPct)},
+      {name:"Total DII",color:"#159b82",values:visible.map(q=>q.diiPct)},
+      {name:"Mutual funds",color:"#a67ed4",values:visible.map(q=>q.mfPct)}
+    ],{valueFormat:v=>Number(v).toFixed(1)+"%"});
+    drawLineChart("stock-shares-chart",dates,[
+      {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiShares==null?null:Number(q.fiiShares)/1e7)},
+      {name:"Total DII",color:"#159b82",values:visible.map(q=>q.diiShares==null?null:Number(q.diiShares)/1e7)}
+    ],{valueFormat:v=>Number(v).toFixed(1)});
+    $("#ownership-chart-note").textContent=visible.length+" reported quarters shown · history in database: "+dateLabel(grouped[0].date)+" to "+dateLabel(grouped[grouped.length-1].date);
+  }
+  async function loadStock(isin) {
+    const security=state.securities.find(s=>s.isin===isin);if(!security)return;
+    state.selectedStock=security;
+    $("#selected-stock-name").textContent=security.security_name||"Loading stock…";
+    $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
+    $("#selected-stock-meta").textContent="Loading published disclosures and fund portfolios…";
+    emptyRow($("#stock-history-body"),10,"Loading quarterly disclosure history…");
+    try{
+      const rawPath="shareholding_disclosures?select=issuer_isin,issuer_name,quarter_end,investor_type,shares_held,holding_pct,source_url&issuer_isin=eq."+encodeURIComponent(isin)+"&order=quarter_end.asc";
+      const raw=await getAll(rawPath);renderStockHistory(raw,security);
+      await loadStockPortfolios(security);
+    }catch(err){console.error(err);$("#selected-stock-meta").textContent="Could not load stock data: "+err.message;emptyRow($("#stock-history-body"),10,"The stock history query failed. Check the data connection.");}
+  }
+  async function loadStockPortfolios(security) {
+    const from=getRangeCutoff(state.stockRange);
+    let path="portfolio_snapshots?select=report_month,fund_id,quantity,market_value_inr,portfolio_weight_pct,security_name_raw&isin=eq."+encodeURIComponent(security.isin)+"&order=report_month.asc";
+    if(from)path+="&report_month=gte."+from;
+    const snapshots=await getAll(path);
+    if(!snapshots.length){drawLineChart("stock-fund-chart",[],[],{});emptyRow($("#stock-funds-body"),3,"No matched monthly fund holdings for this stock in the selected range.");$("#stock-fund-count").textContent="0 funds";$("#stock-fund-note").textContent="No tracked Top 100 fund portfolio rows matched this ISIN.";return;}
+    const ids=[...new Set(snapshots.map(x=>x.fund_id).filter(Boolean))];
+    const fundMap=new Map();
+    for(let i=0;i<ids.length;i+=150){
+      const part=ids.slice(i,i+150),inExpr="("+part.join(",")+")";
+      const funds=await getJson("funds?select=id,scheme_name,amc_name&id=in."+encodeURIComponent(inExpr));
+      funds.forEach(f=>fundMap.set(f.id,f));
     }
-    if (countEl) countEl.textContent = filtered.length.toLocaleString("en-IN") + " schemes";
-    if (pageEl) pageEl.textContent = "Page " + (page + 1) + " of " + Math.max(1, Math.ceil(filtered.length / pageSize));
-    const prev = document.querySelector("#scheme-prev");
-    const next = document.querySelector("#scheme-next");
-    if (prev) prev.disabled = page === 0;
-    if (next) next.disabled = start + pageSize >= filtered.length;
+    const months=new Map();
+    snapshots.forEach(s=>{
+      if(!months.has(s.report_month))months.set(s.report_month,{value:0,funds:new Set(),rows:[]});
+      const m=months.get(s.report_month),v=Number(s.market_value_inr||0);
+      m.value+=v;m.funds.add(s.fund_id);m.rows.push(s);
+    });
+    const dates=[...months.keys()].sort();
+    drawLineChart("stock-fund-chart",dates,[{name:"Reported fund value",color:"#159b82",values:dates.map(d=>months.get(d).value/1e7)}],{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
+    const lastDate=dates[dates.length-1],latest=months.get(lastDate);
+    $("#stock-fund-count").textContent=latest.funds.size+" funds";
+    $("#stock-fund-note").textContent="Latest portfolio month "+dateLabel(lastDate)+" · "+latest.funds.size+" funds · earlier range "+dateLabel(dates[0])+" to "+dateLabel(lastDate);
+    const holdings=latest.rows.map(s=>({s,f:fundMap.get(s.fund_id)})).sort((a,b)=>Number(b.s.market_value_inr||0)-Number(a.s.market_value_inr||0));
+    const body=$("#stock-funds-body");body.replaceChildren();
+    holdings.slice(0,30).forEach(({s,f})=>appendRow(body,[(f&&f.scheme_name)||"Tracked mutual fund",pct(s.portfolio_weight_pct),moneyCr(s.market_value_inr)]));
+    if(!holdings.length)emptyRow(body,3,"No fund rows found for the latest month.");
   }
-
-  function applySearch() {
-    const q = (searchEl?.value || "").trim().toLowerCase();
-    filtered = !q ? rows : rows.filter(x =>
-      [x.scheme_name, x.scheme_code, x.plan, x.option].some(v => String(v || "").toLowerCase().includes(q))
-    );
-    page = 0;
-    render();
+  function renderScreener() {
+    const sort=$("#screener-sort")?.value||"net", rows=state.screenRows.slice();
+    rows.sort((a,b)=>Number(b[sort]??-Infinity)-Number(a[sort]??-Infinity));
+    const filtered=rows.filter(x=>state.screenSide==="all"||(state.screenSide==="buy"?x.net>0:x.net<0));
+    const body=$("#screener-body");body.replaceChildren();
+    if(!filtered.length){emptyRow(body,7,"No comparable quarterly ownership change is available.");return;}
+    filtered.slice(0,100).forEach(x=>{
+      const tr=appendRow(body,[x.name,pp(x.fii),pp(x.dii),pp(x.net),pct(x.latestFii),pct(x.latestDii),dateLabel(x.quarter)]);
+      tr.className="stock-row";tr.dataset.isin=x.isin;
+    });
+    const quarters=[...new Set(filtered.map(x=>x.quarter))].sort();
+    $("#screener-period").textContent=quarters.length?"Latest comparable quarter: "+dateLabel(quarters[quarters.length-1])+" · "+filtered.length+" stocks":"No comparable quarter";
   }
-
+  function renderFunds(items) {
+    const body=$("#top-funds-body");body.replaceChildren();
+    state.topFunds=items;
+    if(!items.length){emptyRow(body,7,"No funds currently meet all ranking data requirements.");return;}
+    items.forEach((f,i)=>appendRow(body,[i+1,f.scheme_name,f.amc_name||"—",f.latest_aum_inr==null?"—":fmt(Number(f.latest_aum_inr)/1e7,0),pct(f.return_1y_pct),pct(f.return_3y_cagr_pct),f.ranking_score==null?"—":fmt(f.ranking_score,2)]));
+    $("#ranking-date").textContent="Updated "+(items[0].ranking_date||"—")+" · "+items.length+" schemes";
+  }
+  function renderPortfolioRows(rows, type) {
+    const body=$(type==="holdings"?"#holdings-body":"#changes-body");body.replaceChildren();
+    if(!rows.length){emptyRow(body,type==="holdings"?3:4,"No data is available for this report month.");return;}
+    rows.slice(0,50).forEach(x=>{
+      const security=state.securityByIsin.get(x.isin),name=(security&&(security.security_name||security.issuer_name))||x.security_name||"Tracked stock";
+      const first=cell(name);first.style.fontWeight="800";
+      const data=type==="holdings"?[first,x.fund_count,fmt(Number(x.market_value_inr||0)/1e7,1)]:[first,(x.increased_funds||0)+" up / "+(x.reduced_funds||0)+" down",fmt(x.net_quantity,0),fmt(Number(x.net_value_inr||0)/1e7,1)];
+      const tr=appendRow(body,data);tr.className="stock-row";tr.dataset.isin=x.isin;
+    });
+  }
+  function renderNav() {
+    const body=$("#live-funds-body");body.replaceChildren();
+    const start=state.navPage*PAGE_SIZE, visible=state.navFiltered.slice(start,start+PAGE_SIZE);
+    if(!visible.length)emptyRow(body,5,"No schemes match your search.");
+    visible.forEach(x=>appendRow(body,[x.scheme_name||x.scheme_code,x.plan,x.option,x.nav==null?"—":fmt(x.nav,4),dateLabel(x.nav_date)]));
+    $("#scheme-count").textContent=state.navFiltered.length.toLocaleString("en-IN")+" schemes";
+    $("#scheme-page").textContent="Page "+(state.navPage+1)+" of "+Math.max(1,Math.ceil(state.navFiltered.length/PAGE_SIZE));
+    $("#scheme-prev").disabled=state.navPage===0;$("#scheme-next").disabled=start+PAGE_SIZE>=state.navFiltered.length;
+  }
+  function renderFlows(rows) {
+    const hist=rows.filter(x=>x.market_segment==="NSE-CATEGORY-HISTORICAL");
+    const dates=[...new Set(hist.map(x=>x.flow_date))].sort();
+    const byDate=new Map();hist.forEach(x=>{if(!byDate.has(x.flow_date))byDate.set(x.flow_date,{});byDate.get(x.flow_date)[x.investor_type]=Number(x.net_value_inr_cr);});
+    const cut=getRangeCutoff(state.flowRange),visible=dates.filter(d=>!cut||d>=cut);
+    drawLineChart("flows-chart",visible,[{name:"FII / FPI",color:"#3978d7",values:visible.map(d=>byDate.get(d)?.FII??null)},{name:"DII",color:"#159b82",values:visible.map(d=>byDate.get(d)?.DII??null)}],{width:1200,height:340,valueFormat:v=>fmt(v,0)});
+    $("#flows-period").textContent=visible.length+" exchange sessions · "+(visible[0]?dateLabel(visible[0])+" to "+dateLabel(visible[visible.length-1]):"no historical sessions")+" · market-wide, not stock-specific.";
+    const combined=rows.filter(x=>x.market_segment==="NSE+BSE+MSEI"),latestDate=combined.map(x=>x.flow_date).sort().slice(-1)[0];
+    const latest=combined.filter(x=>x.flow_date===latestDate);
+    const flowBody=$("#flow-body");flowBody.replaceChildren();
+    if(!latest.length)emptyRow(flowBody,5,"No combined exchange flow report found.");
+    latest.forEach(x=>appendRow(flowBody,[dateLabel(x.flow_date),x.investor_type==="FII"?"FII / FPI":"DII",fmt(x.buy_value_inr_cr,2),fmt(x.sell_value_inr_cr,2),fmt(x.net_value_inr_cr,2)]));
+    $("#flow-latest-date").textContent=latestDate?dateLabel(latestDate):"—";
+    if(latest.length){const total=latest.reduce((s,x)=>s+Number(x.net_value_inr_cr||0),0);$("#kpi-flow").textContent=(total>0?"+":"")+fmt(total,0);$("#kpi-flow-note").textContent="₹ Cr net · "+dateLabel(latestDate);}
+    else{$("#kpi-flow").textContent="—";$("#kpi-flow-note").textContent="Latest combined report unavailable";}
+  }
+  function renderStockDirectory() {
+    const dl=$("#stock-options");dl.replaceChildren();
+    state.securities.forEach(s=>{const opt=document.createElement("option");opt.value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);dl.append(opt);});
+    $("#stock-universe-note").textContent=state.securities.length+" mapped NSE equity securities · click any stock in the tables";
+  }
+  function resolveStock(text) {
+    const q=(text||"").trim().toLowerCase();if(!q)return null;
+    return state.securities.find(s=>(s.nse_symbol||"").toLowerCase()===q||s.isin.toLowerCase()===q)||
+      state.securities.find(s=>(s.security_name||"").toLowerCase()===q||(s.issuer_name||"").toLowerCase()===q)||
+      state.securities.find(s=>(s.security_name||"").toLowerCase().includes(q)||(s.nse_symbol||"").toLowerCase().includes(q)||(s.issuer_name||"").toLowerCase().includes(q));
+  }
   async function start() {
-    if (!config.supabaseUrl || !config.supabasePublishableKey) {
-      setStatus(false, "Supabase setup needed");
-      if (noticeEl) noticeEl.textContent = "The NAV importer is running successfully. To show live figures here, the public Supabase project URL and publishable key must be added to frontend/config.js.";
-      return;
-    }
-    try {
-      setStatus(false, "Connecting to live data…");
-      const [navs, topFunds, aumCoverage, rankedCoverage, latestPortfolio, latestChange, flowRows, ownershipRows, ownershipChangeRows, aumHistoryRows] = await Promise.all([
-        getAll("rpc/get_latest_nav_directory?order=scheme_name.asc").catch(e => { console.error("NAV directory failed",e); return []; }),
-        getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc").catch(e => { console.error("Top100 list failed",e); return []; }),
-        getJson("rpc/get_latest_aum_coverage").catch(e => { console.error("AUM coverage failed",e); return []; }),
-        getAll("funds?select=scheme_code&ranking_date=not.is.null").catch(e => { console.error("Ranking coverage failed",e); return []; }),
-        getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1").catch(e => { console.error("Latest portfolio date failed",e); return []; }),
-        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1").catch(e => { console.error("Latest change date failed",e); return []; }),
-        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.desc").catch(e => { console.error("FII DII flows failed",e); return []; }),
-        getJson("rpc/get_latest_stock_ownership?limit=100").catch(e => { console.error("Stock ownership failed",e); return []; }),
-        getJson("rpc/get_stock_ownership_changes?limit=100").catch(e => { console.error("Stock ownership changes failed",e); return []; }),
-        getJson("rpc/get_current_top100_aum_history").catch(e => { console.error("AUM history failed",e); return []; })
+    if(!config.supabaseUrl||!config.supabasePublishableKey){setStatus("error","Configuration missing");return;}
+    try{
+      setStatus("", "Connecting");
+      const [navs,funds,securities,ownership,changes,flows,latestPortfolio,latestChange] = await Promise.all([
+        getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
+        getAll("funds?select=id,scheme_name,amc_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
+        getAll("securities?select=isin,security_name,issuer_name,nse_symbol,instrument_type&instrument_type=eq.EQUITY&order=security_name.asc"),
+        getAll("rpc/get_latest_stock_ownership"),
+        getAll("rpc/get_stock_ownership_changes"),
+        getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr,source_url&order=flow_date.asc"),
+        getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"),
+        getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1")
       ]);
-      if (!navs.length) throw new Error("No recent NAV records were returned by Supabase.");
-      const latestDate = navs.reduce((max, item) => item.nav_date > max ? item.nav_date : max, navs[0].nav_date);
-      const aumMetric = document.querySelector("#aum-scheme-metric");
-      const rankedMetric = document.querySelector("#ranked-fund-metric");
-      const aumSchemeCount = Number(aumCoverage[0]?.scheme_count || 0);
-      if (aumMetric) aumMetric.textContent = aumSchemeCount.toLocaleString("en-IN");
-      if (rankedMetric) rankedMetric.textContent = rankedCoverage.length.toLocaleString("en-IN");
-      renderTopFunds(topFunds);
-      let holdingsFundCount = 0;
-      let holdingsReportDate = null;
-      let changesFundCount = 0;
-      let changesReportDate = null;
-      const holdingsMetric = document.querySelector("#holdings-fund-metric");
-      const holdingsMetricLabel = document.querySelector("#holdings-fund-label");
-      const holdingsDesc = document.querySelector("#holdings-desc");
-      const changesDesc = document.querySelector("#changes-desc");
-      renderFlows(flowRows);
-      renderOwnership(ownershipRows);
-      renderOwnershipChanges(ownershipChangeRows);
-      renderAumHistory(aumHistoryRows);
-      if (Array.isArray(latestPortfolio) && latestPortfolio.length) {
-        const reportDate = latestPortfolio[0].report_month;
-        const [portfolioRows, coverageRows, missingFunds] = await Promise.all([
-          getJson("rpc/get_top100_holdings_summary?p_report_month=" + reportDate).catch(e => { console.error("Holdings summary failed",e); return []; }),
-          getJson("rpc/get_top100_holdings_coverage?p_report_month=" + reportDate).catch(e => { console.error("Holdings coverage failed",e); return []; }),
-          getJson("rpc/get_top100_funds_missing_holdings?p_report_month=" + reportDate).catch(e => { console.error("Missing holdings list failed",e); return []; })
+      state.securities=securities.filter(s=>s.isin);state.securities.forEach(s=>state.securityByIsin.set(s.isin,s));
+      state.latestOwnership=ownership;state.ownershipChanges=changes;
+      state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
+      state.navFiltered=state.navRows.slice();state.topFunds=funds;
+      renderStockDirectory();renderFunds(funds);renderFlows(flows);
+      const newestOwn=ownership.map(x=>x.quarter_end).sort().slice(-1)[0]||"—";
+      $("#dashboard-asof").textContent=new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+      $("#dashboard-state").textContent="Live records connected";
+      $("#quarter-range").textContent=dateLabel(newestOwn);
+      $("#kpi-stocks").textContent=ownership.length.toLocaleString("en-IN");
+      $("#kpi-stocks-note").textContent="Companies with latest FII / DII disclosure";
+      let disclosureRows=[];
+      if(newestOwn!=="—") disclosureRows=await getAll("shareholding_disclosures?select=issuer_isin,investor_type&quarter_end=eq."+newestOwn);
+      $("#kpi-records").textContent=disclosureRows.length.toLocaleString("en-IN");
+      $("#kpi-records-note").textContent=dateLabel(newestOwn)+" · all available categories";
+      if(latestPortfolio.length){
+        const d=latestPortfolio[0].report_month;
+        const [h,c]=await Promise.all([
+          getJson("rpc/get_top100_holdings_summary?p_report_month="+d).catch(()=>[]),
+          getJson("rpc/get_top100_holdings_coverage?p_report_month="+d).catch(()=>[])
         ]);
-        holdingsReportDate = reportDate;
-        holdingsFundCount = Number(coverageRows[0]?.fund_count || 0);
-        renderHoldings(portfolioRows, reportDate);
-        if (holdingsDesc) {
-          const missingNames = missingFunds.map(x => x.scheme_name);
-          holdingsDesc.textContent = "The latest " + reportDate + " disclosure covers " + holdingsFundCount + " of " + topFunds.length + " current Top 100 funds." + (missingNames.length ? " Still missing: " + missingNames.join("; ") + "." : " All current Top 100 funds are covered.") + " Combined values are not trade-flow measures."; 
-        }
-      } else {
-        renderHoldings([], null);
-      }
-      if (Array.isArray(latestChange) && latestChange.length) {
-        const changeDate = latestChange[0].report_month;
-        const [changeRows, coverageRows] = await Promise.all([
-          getJson("rpc/get_top100_changes_summary?p_report_month=" + changeDate).catch(e => { console.error("Holdings changes summary failed",e); return []; }),
-          getJson("rpc/get_top100_changes_coverage?p_report_month=" + changeDate).catch(e => { console.error("Holdings changes coverage failed",e); return []; })
+        renderPortfolioRows(h,"holdings");$("#portfolio-date").textContent="Portfolio month "+dateLabel(d);
+        $("#kpi-coverage").textContent=String(c[0]?.fund_count??"—")+"/"+funds.length;
+        $("#kpi-coverage-note").textContent="Funds reporting at "+dateLabel(d);
+      }else{$("#kpi-coverage").textContent="—";renderPortfolioRows([],"holdings");}
+      if(latestChange.length){
+        const d=latestChange[0].report_month;
+        const [ch,c]=await Promise.all([
+          getJson("rpc/get_top100_changes_summary?p_report_month="+d).catch(()=>[]),
+          getJson("rpc/get_top100_changes_coverage?p_report_month="+d).catch(()=>[])
         ]);
-        changesReportDate = changeDate;
-        changesFundCount = Number(coverageRows[0]?.fund_count || 0);
-        renderChanges(changeRows, changeDate);
-      } else {
-        renderChanges([], null);
-      }
-      rows = navs.map(n => ({ ...n, scheme_name: n.scheme_name || n.scheme_code }))
-        .sort((a, b) => a.scheme_name.localeCompare(b.scheme_name));
-      filtered = rows;
-      if (asofEl) asofEl.textContent = "Latest feed date: " + latestDate + " · per-scheme latest dates shown";
-      const big = document.querySelector("#live-scheme-total");
-      if (big) big.textContent = rows.length.toLocaleString("en-IN");
-      const metric = document.querySelector("#live-scheme-metric");
-      if (metric) metric.textContent = rows.length.toLocaleString("en-IN");
-      const aumDate = aumCoverage[0]?.report_period || "latest available quarter";
-      const flowHistory = flowRows.filter(x => x.market_segment === "NSE-CATEGORY-HISTORICAL");
-      const flowHistoryDates = [...new Set(flowHistory.map(x => x.flow_date))].sort();
-      const latestCombinedDate = flowRows.filter(x => x.market_segment === "NSE+BSE+MSEI").map(x => x.flow_date).sort().slice(-1)[0] || "not yet available";
-      if (holdingsMetric) holdingsMetric.textContent = holdingsFundCount.toLocaleString("en-IN");
-      if (holdingsMetricLabel) holdingsMetricLabel.textContent = holdingsReportDate ? "Latest portfolio: " + holdingsReportDate : "No monthly portfolio yet";
-      if (holdingsDesc) holdingsDesc.textContent = "The latest " + (holdingsReportDate || "available") + " disclosure covers " + holdingsFundCount + " of " + topFunds.length + " currently ranked Top 100 funds. Coverage varies by AMC and scheme; source links and report dates are retained.";
-      if (changesDesc) changesDesc.textContent = "For " + (changesReportDate || "the latest available month") + ", adjacent-month quantity comparisons are available for " + changesFundCount + " current/prior month-end Top 100 funds. Net holding change is not proof of trades; corporate actions can affect quantities and market prices affect value changes.";
-      if (noticeEl) noticeEl.textContent = "Live data: " + rows.length.toLocaleString("en-IN") + " schemes with NAV in the last 30 days (latest feed date " + latestDate + "); AMFI quarterly AAUM for " + aumSchemeCount.toLocaleString("en-IN") + " schemes (" + aumDate + "); " + topFunds.length + " Top 100 funds selected from " + rankedCoverage.length + " eligible schemes using 50% AUM / 30% 3Y CAGR / 20% 1Y return. Holdings: " + holdingsFundCount + " current Top 100 funds at " + (holdingsReportDate || "no monthly date") + "; monthly comparisons for current/prior Top 100 funds: " + changesFundCount + " at " + (changesReportDate || "no comparison date") + ". Historical NSE FPI/DII series: " + flowHistoryDates.length + " sessions; latest combined NSE+BSE+MSEI provisional session: " + latestCombinedDate + ".";
-      setStatus(true, "Live NAV connected");
-      render();
-    } catch (error) {
-      console.error(error);
-      setStatus(false, "Data connection issue");
-      if (noticeEl) noticeEl.textContent = "The data importer has succeeded, but the website could not read the public NAV data. Check the Supabase URL, publishable key and public read policies. Details: " + error.message;
-      if (tbody) {
-        tbody.replaceChildren();
-        const tr = document.createElement("tr");
-        const td = cell("Live data could not be loaded. " + error.message);
-        td.colSpan = 5;
-        td.className = "empty";
-        tr.appendChild(td);
-        tbody.appendChild(tr);
-      }
-    }
+        renderPortfolioRows(ch,"changes");
+        $("#portfolio-coverage-note").textContent="Latest comparison: "+dateLabel(d)+" · adjacent-month change data cover "+(c[0]?.fund_count??"—")+" current/prior Top 100 funds. Quantity changes are not proof of trades.";
+      }else renderPortfolioRows([],"changes");
+      const latestDates=ownership.map(x=>x.quarter_end).sort();$("#kpi-stocks-note").textContent=ownership.length+" companies · "+(latestDates.length?dateLabel(latestDates[0])+" onward":"no dates");
+      state.screenRows=changes.map(c=>{
+        const latest=ownership.find(x=>x.issuer_isin===c.issuer_isin),sec=state.securityByIsin.get(c.issuer_isin);
+        return {isin:c.issuer_isin,name:(sec&&(sec.security_name||sec.issuer_name))||c.issuer_name||latest?.issuer_name||c.issuer_isin,
+          fii:Number(c.fii_change_pp||0),dii:Number(c.dii_change_pp||0),net:Number(c.fii_change_pp||0)+Number(c.dii_change_pp||0),
+          latestFii:latest?.fii_pct??null,latestDii:latest?.dii_pct??null,quarter:c.latest_quarter};
+      }).filter(x=>x.isin&&Number.isFinite(x.net));
+      renderScreener();
+      const flowDates=flows.filter(x=>x.market_segment==="NSE-CATEGORY-HISTORICAL").map(x=>x.flow_date);
+      $("#coverage-summary").textContent=state.securities.length+" NSE equity securities mapped · "+ownership.length+" latest-quarter issuer ownership records · "+flowDates.length+" daily market-flow observations · "+funds.length+" dynamically ranked funds.";
+      if(state.securities.length){const preferred=state.securities.find(s=>(s.nse_symbol||"").toUpperCase()==="RELIANCE")||state.securities.find(s=>ownership.some(o=>o.issuer_isin===s.isin))||state.securities[0];$("#stock-search").value=(preferred.nse_symbol?preferred.nse_symbol+" — ":"")+(preferred.security_name||preferred.issuer_name||preferred.isin);await loadStock(preferred.isin);}
+      state.navPage=0;renderNav();setStatus("ok","Live data connected");
+    }catch(err){console.error(err);setStatus("error","Connection issue");$("#dashboard-state").textContent="Data connection needs attention";$("#stock-universe-note").textContent=err.message;}
   }
-
-  searchEl?.addEventListener("input", applySearch);
-  document.querySelector("#scheme-prev")?.addEventListener("click", () => { page = Math.max(0, page - 1); render(); });
-  document.querySelector("#scheme-next")?.addEventListener("click", () => { page += 1; render(); });
+  $("#stock-open")?.addEventListener("click",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);else $("#selected-stock-meta").textContent="No matched listed equity found. Choose a suggestion from the search list.";});
+  $("#stock-search")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("#stock-open").click();});
+  $("#stock-search")?.addEventListener("change",()=>{const s=resolveStock($("#stock-search").value);if(s)loadStock(s.isin);});
+  document.querySelectorAll("[data-stock-range]").forEach(b=>b.addEventListener("click",async()=>{state.stockRange=b.dataset.stockRange;document.querySelectorAll("[data-stock-range]").forEach(x=>x.classList.toggle("active",x===b));if(state.selectedStock)await loadStock(state.selectedStock.isin);}));
+  document.querySelectorAll("[data-flow-range]").forEach(b=>b.addEventListener("click",async()=>{state.flowRange=b.dataset.flowRange;document.querySelectorAll("[data-flow-range]").forEach(x=>x.classList.toggle("active",x===b));try{const rows=await getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.asc");renderFlows(rows);}catch(e){console.error(e);}}));
+  document.querySelectorAll("[data-screen-side]").forEach(b=>b.addEventListener("click",()=>{state.screenSide=b.dataset.screenSide;document.querySelectorAll("[data-screen-side]").forEach(x=>x.classList.toggle("active",x===b));renderScreener();}));
+  $("#screener-sort")?.addEventListener("change",renderScreener);
+  $("#screener-body")?.addEventListener("click",e=>{const tr=e.target.closest("tr[data-isin]");if(tr){const s=state.securities.find(x=>x.isin===tr.dataset.isin);if(s){$("#stock-search").value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);loadStock(s.isin);document.querySelector("#stock-lab").scrollIntoView({behavior:"smooth"});}}});
+  ["#holdings-body","#changes-body"].forEach(id=>$(id)?.addEventListener("click",e=>{const tr=e.target.closest("tr[data-isin]");if(tr){const s=state.securities.find(x=>x.isin===tr.dataset.isin);if(s){$("#stock-search").value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);loadStock(s.isin);document.querySelector("#stock-lab").scrollIntoView({behavior:"smooth"});}}}));
+  $("#ranking-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();const filtered=state.topFunds.filter(f=>(f.scheme_name||"").toLowerCase().includes(q));renderFunds(filtered);});
+  $("#scheme-search")?.addEventListener("input",e=>{const q=e.target.value.toLowerCase();state.navFiltered=!q?state.navRows:state.navRows.filter(x=>[x.scheme_name,x.scheme_code,x.plan,x.option].some(v=>String(v||"").toLowerCase().includes(q)));state.navPage=0;renderNav();});
+  $("#scheme-prev")?.addEventListener("click",()=>{state.navPage=Math.max(0,state.navPage-1);renderNav();});
+  $("#scheme-next")?.addEventListener("click",()=>{state.navPage++;renderNav();});
   start();
 })();
