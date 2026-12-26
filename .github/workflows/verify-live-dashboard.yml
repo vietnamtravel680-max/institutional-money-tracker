@@ -29,6 +29,8 @@ jobs:
         run: npm install --no-save playwright
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Check JavaScript syntax
+        run: node --check frontend/app.js
       - name: Check live Cloudflare Pages dashboard
         env:
           DASHBOARD_URL: https://institutional-money-tracker.pages.dev/
