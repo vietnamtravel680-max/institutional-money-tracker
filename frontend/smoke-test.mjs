@@ -30,6 +30,7 @@ try {
     return {
       liveSchemes: read("#live-scheme-total"),
       aumSchemes: read("#aum-scheme-metric"),
+      aumHistoryRows: document.querySelectorAll("#aum-history-body tr").length,
       eligibleFunds: read("#ranked-fund-metric"),
       top100Holdings: read("#holdings-fund-metric"),
       holdingsLabel: read("#holdings-fund-label"),
