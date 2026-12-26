@@ -270,9 +270,8 @@
       const latest = await getJson("scheme_nav_history?select=nav_date&order=nav_date.desc&limit=1");
       if (!latest.length) throw new Error("No NAV records were returned by Supabase.");
       const latestDate = latest[0].nav_date;
-      const [funds, navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows] = await Promise.all([
-        getAll("funds?select=id,scheme_code,scheme_name&order=scheme_code.asc"),
-        getAll("scheme_nav_history?select=scheme_code,nav_date,nav,plan,option&nav_date=eq." + latestDate + "&order=scheme_code.asc"),
+      const [navs, topFunds, aumCoverage, rankedCoverage, latestAumReport, latestPortfolio, latestChange, flowRows, ownershipRows] = await Promise.all([
+        getAll("rpc/get_latest_nav_directory?order=scheme_name.asc"),
         getAll("funds?select=id,scheme_name,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"),
         getAll("funds?select=scheme_code&latest_aum_inr=not.is.null"),
         getAll("funds?select=scheme_code&ranking_date=not.is.null"),
@@ -326,13 +325,10 @@
       } else {
         renderChanges([], null);
       }
-      const names = new Map(funds.map(f => [f.scheme_code, f.scheme_name]));
-      rows = navs.map(n => ({
-        ...n,
-        scheme_name: names.get(n.scheme_code) || n.scheme_code
-      })).sort((a, b) => a.scheme_name.localeCompare(b.scheme_name));
+      rows = navs.map(n => ({ ...n, scheme_name: n.scheme_name || n.scheme_code }))
+        .sort((a, b) => a.scheme_name.localeCompare(b.scheme_name));
       filtered = rows;
-      if (asofEl) asofEl.textContent = "Latest NAV date: " + latestDate;
+      if (asofEl) asofEl.textContent = "Latest feed date: " + latestDate + " · per-scheme latest dates shown";
       const big = document.querySelector("#live-scheme-total");
       if (big) big.textContent = rows.length.toLocaleString("en-IN");
       const metric = document.querySelector("#live-scheme-metric");
@@ -345,7 +341,7 @@
       if (holdingsMetricLabel) holdingsMetricLabel.textContent = holdingsReportDate ? "Latest portfolio: " + holdingsReportDate : "No monthly portfolio yet";
       if (holdingsDesc) holdingsDesc.textContent = "The latest " + (holdingsReportDate || "available") + " disclosure covers " + holdingsFundCount + " of " + topFunds.length + " currently ranked Top 100 funds. Coverage varies by AMC and scheme; source links and report dates are retained.";
       if (changesDesc) changesDesc.textContent = "For " + (changesReportDate || "the latest available month") + ", adjacent-month quantity comparisons are available for " + changesFundCount + " current/prior month-end Top 100 funds. Net holding change is not proof of trades; corporate actions can affect quantities and market prices affect value changes.";
-      if (noticeEl) noticeEl.textContent = "Live data: " + rows.length.toLocaleString("en-IN") + " latest NAV schemes (" + latestDate + "); AMFI AUM for " + aumCoverage.length.toLocaleString("en-IN") + " schemes (" + aumDate + "); " + topFunds.length + " Top 100 funds selected from " + rankedCoverage.length + " eligible schemes using 50% AUM / 30% 3Y CAGR / 20% 1Y return. Holdings: " + holdingsFundCount + " current Top 100 funds at " + (holdingsReportDate || "no monthly date") + "; monthly comparisons for current/prior Top 100 funds: " + changesFundCount + " at " + (changesReportDate || "no comparison date") + ". Historical NSE FPI/DII series: " + flowHistoryDates.length + " sessions; latest combined NSE+BSE+MSEI provisional session: " + latestCombinedDate + ".";
+      if (noticeEl) noticeEl.textContent = "Live data: " + rows.length.toLocaleString("en-IN") +  schemes with NAV in the last 30 days (latest feed date " + latestDate + "); AMFI AUM for " + aumCoverage.length.toLocaleString("en-IN") + " schemes (" + aumDate + "); " + topFunds.length + " Top 100 funds selected from " + rankedCoverage.length + " eligible schemes using 50% AUM / 30% 3Y CAGR / 20% 1Y return. Holdings: " + holdingsFundCount + " current Top 100 funds at " + (holdingsReportDate || "no monthly date") + "; monthly comparisons for current/prior Top 100 funds: " + changesFundCount + " at " + (changesReportDate || "no comparison date") + ". Historical NSE FPI/DII series: " + flowHistoryDates.length + " sessions; latest combined NSE+BSE+MSEI provisional session: " + latestCombinedDate + ".";
       setStatus(true, "Live NAV connected");
       render();
     } catch (error) {
