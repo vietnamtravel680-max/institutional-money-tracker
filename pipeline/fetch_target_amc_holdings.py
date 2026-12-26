@@ -31,24 +31,25 @@ def main():
         sess=session(getattr(mod,"IMPERSONATE",None))
         alt=session("chrome") if not getattr(mod,"IMPERSONATE",None) else None
         if slug=="bandhan":
-            # Bandhan's current detailed scheme portfolios are in the scheme-portfolios
-            # category; the upstream adapter's legacy per-scheme helper stops at 2024.
-            disclosures=list(mod._scheme_files(sess))
-            for post in mod._posts(sess,"scheme-portfolios"):
+            # One CMS request covers detailed per-scheme files from legacy and current periods.
+            posts=mod._posts(sess,"scheme-portfolios")
+            print("BANDHAN_CMS_POSTS",len(posts))
+            disclosures=[]
+            for post in posts:
                 title=post.get("title") or ""
                 if not title.lower().startswith("monthly and half"):
-                    continue
-                period=parse_period(title)
-                if not period or not ("2025-01" <= period <= UNTIL):
                     continue
                 for file in post.get("acf_fields",{}).get("disclosure_files") or []:
                     link=file.get("document_link")
                     if not link or not link.get("url"):
                         continue
-                    name=file.get("document_name") or title
-                    file_period=parse_period(link.get("filename") or "") or period
-                    disclosures.append(Disclosure(amc=slug,period=file_period,url=link["url"],scheme=title+" "+name))
-            eligible=[d for d in disclosures if SINCE[slug] <= d.period <= UNTIL]
+                    name=file.get("document_name") or ""
+                    filename=link.get("filename") or ""
+                    period=parse_period(name) or parse_period(filename) or parse_period(title)
+                    if not period or not (SINCE[slug] <= period <= UNTIL):
+                        continue
+                    disclosures.append(Disclosure(amc=slug,period=period,url=link["url"],scheme=title+" "+name))
+            eligible=disclosures
             selected=[d for d in eligible if any(t in norm(d.scheme+" "+d.filename) for t in tokens)]
         else:
             disclosures=list(mod.list_disclosures(sess))
