@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", selectedStock: null, selectedFund: null, fundRange: "3Y", screenSide: "all", screenRows: [] };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], selectedStock: null, selectedFund: null, fundRange: "3Y", screenSide: "all", screenRows: [] };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -121,6 +121,7 @@
   }
 
   function setStockEmpty(message) {
+    state.stockHistoryRows=[];state.stockPriceRows=[];
     $("#selected-stock-name").textContent="Select a stock"; $("#selected-stock-symbol").textContent="—";
     $("#selected-stock-meta").textContent=message||"Quarterly NSE shareholding-pattern disclosures";
     $("#selected-stock-date").textContent="No selected company";
@@ -156,6 +157,7 @@
     });
   }
   function renderStockHistory(rows, security, prices) {
+    state.stockHistoryRows=rows||[];state.stockPriceRows=prices||[];
     const grouped=groupDisclosureRows(rows,prices);
     const latest=grouped[grouped.length-1],previous=grouped[grouped.length-2];
     if(!latest){setStockEmpty("No quarterly shareholding-pattern disclosures were found for this tracked equity.");return;}
@@ -559,7 +561,7 @@
   document.querySelectorAll("[data-owner-view]").forEach(button=>button.addEventListener("click",()=>{
     state.stockInvestorView=button.dataset.ownerView;
     document.querySelectorAll("[data-owner-view]").forEach(item=>item.classList.toggle("active",item===button));
-    if(state.selectedStock)loadStock(state.selectedStock.isin);
+    if(state.selectedStock)renderStockHistory(state.stockHistoryRows,state.selectedStock,state.stockPriceRows);
   }));
   document.querySelectorAll("[data-stock-range]").forEach(b=>b.addEventListener("click",async()=>{state.stockRange=b.dataset.stockRange;document.querySelectorAll("[data-stock-range]").forEach(x=>x.classList.toggle("active",x===b));if(state.selectedStock)await loadStock(state.selectedStock.isin);}));
   document.querySelectorAll("[data-flow-range]").forEach(b=>b.addEventListener("click",async()=>{state.flowRange=b.dataset.flowRange;document.querySelectorAll("[data-flow-range]").forEach(x=>x.classList.toggle("active",x===b));try{const rows=await getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr&order=flow_date.asc");renderFlows(rows);}catch(e){console.error(e);}}));
