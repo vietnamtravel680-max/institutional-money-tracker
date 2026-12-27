@@ -188,6 +188,13 @@ def workbook_category_rows(content: bytes, report_month: date, source_url: str):
         if scheme_count <= 0 and net_aum == 0 and monthly_aaum == 0:
             continue
 
+        if section == "Open ended Schemes":
+            group = {
+                "Growth/Equity Oriented Schemes": "Equity Schemes",
+                "Income/Debt Oriented Schemes": "Debt Schemes",
+                "Solution Oriented Schemes **": "Solution Oriented Schemes",
+            }.get(group, group)
+
         acc = groups[(section, group)]
         acc["scheme_count"] += scheme_count
         acc["folio_count"] += folio_count

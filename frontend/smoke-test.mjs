@@ -248,11 +248,11 @@ try {
   const categorySelect=page.locator("#amfi-monthly-category-filter");
   const categoryOptions=await categorySelect.locator("option").count();
   if(categoryOptions<6)throw new Error("Monthly AUM category selector did not populate.");
-  const eqCategory=page.locator("#amfi-monthly-category-filter option").filter({hasText:"Growth/Equity Oriented Schemes"}).first();
+  const eqCategory=page.locator("#amfi-monthly-category-filter option").filter({hasText:"Equity Schemes · Open ended Schemes"}).first();
   const eqCategoryValue=await eqCategory.getAttribute("value");
-  if(!eqCategoryValue)throw new Error("Equity category option is missing.");
+  if(!eqCategoryValue)throw new Error("Open-ended equity category option is missing.");
   await categorySelect.selectOption(eqCategoryValue);
-  await page.waitForFunction(()=>/Growth\/Equity Oriented Schemes/.test(document.querySelector("#amfi-monthly-aum-note")?.textContent||""));
+  await page.waitForFunction(()=>/Equity Schemes · Open ended Schemes/.test(document.querySelector("#amfi-monthly-aum-note")?.textContent||""));
   const categoryAum=await page.locator("#amfi-monthly-net-aum").textContent();
   const categoryRows=await page.locator("#amfi-monthly-category-body tr[data-category-key]").count();
   if(!categoryAum || categoryRows<4)throw new Error("Monthly category drilldown did not update.");
@@ -279,7 +279,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-8");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-9");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
