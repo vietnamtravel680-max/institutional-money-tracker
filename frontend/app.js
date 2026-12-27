@@ -63,18 +63,18 @@
 
   function axisMonthLabel(label) {
     const value=String(label||"");
-    const match=value.match(/(?:\d{1,2}\s+)?([A-Za-z]{3})\s+(\d{4})/);
-    if(match)return match[1]+" '"+match[2].slice(-2);
+    const match=value.match(/(?:\d{1,2}\s+)?([A-Za-z]{3,4})\s+(\d{4})/);
+    if(match)return match[1].slice(0,3)+" '"+match[2].slice(-2);
     const iso=value.match(/(\d{4})-(\d{2})-(\d{2})/);
-    if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,1);return d.toLocaleDateString("en-IN",{month:"short"})+" '"+iso[1].slice(-2);}
+    if(iso){const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return months[Number(iso[2])-1]+" '"+iso[1].slice(-2);}
     return value;
   }
   function axisDayLabel(label) {
     const value=String(label||"");
     const iso=value.match(/(\d{4})-(\d{2})-(\d{2})/);
-    if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,Number(iso[3]));return d.toLocaleDateString("en-IN",{day:"2-digit",month:"short"})+" '"+iso[1].slice(-2);}
-    const match=value.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
-    if(match)return match[1].padStart(2,"0")+" "+match[2]+" '"+match[3].slice(-2);
+    if(iso){const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return String(Number(iso[3])).padStart(2,"0")+" "+months[Number(iso[2])-1]+" '"+iso[1].slice(-2);}
+    const match=value.match(/(\d{1,2})\s+([A-Za-z]{3,4})\s+(\d{4})/);
+    if(match)return match[1].padStart(2,"0")+" "+match[2].slice(0,3)+" '"+match[3].slice(-2);
     return value;
   }
   function axisTickLabel(label,mode) {

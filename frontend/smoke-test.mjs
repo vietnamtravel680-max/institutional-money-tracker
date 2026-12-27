@@ -189,7 +189,8 @@ try {
     changeRows:document.querySelectorAll("#fund-changes-body tr").length
   }));
   if(fundMetrics.navLines<1 || fundMetrics.aumBars<1) throw new Error("Fund NAV/AUM charts failed.");
-  if(!fundMetrics.navAxisLabels.some(x=>/\d{2}\s+[A-Za-z]{3}\s+'\d{2}/.test(x))) throw new Error("Daily NAV chart x-axis is not displaying day-month-year ticks: "+JSON.stringify(fundMetrics.navAxisLabels));
+  const navDateTicks=fundMetrics.navAxisLabels.filter(x=>/^\d{2}\s+[A-Za-z]/.test(x));
+  if(navDateTicks.length<3 || navDateTicks.some(x=>!/^[0-9]{2}\s+[A-Za-z]{3}\s+'[0-9]{2}$/.test(x))) throw new Error("Daily NAV chart x-axis has inconsistent day-month-year ticks: "+JSON.stringify(navDateTicks));
 
   // Test investor-specific screener filters, then follow a company to its own page.
   await openRoute("/screeners/","screeners","#stock-screener");
@@ -298,7 +299,8 @@ try {
   const flowsRoute=await openRoute("/flows/","flows","#flows");
   const flowLines=await page.locator("#flows-chart path.series-line").count();
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
-  if(!flowAxisLabels.some(x=>/\d{2}\s+[A-Za-z]{3}\s+'\d{2}/.test(x))) throw new Error("Daily FII/DII chart x-axis is not displaying day-month-year ticks. Labels: "+JSON.stringify(flowAxisLabels));
+  const flowDateTicks=flowAxisLabels.filter(x=>/^\d{2}\s+[A-Za-z]/.test(x));
+  if(flowDateTicks.length<3 || flowDateTicks.some(x=>!/^[0-9]{2}\s+[A-Za-z]{3}\s+'[0-9]{2}$/.test(x))) throw new Error("Daily FII/DII chart x-axis has inconsistent day-month-year ticks. Labels: "+JSON.stringify(flowDateTicks));
   const methodologyRoute=await openRoute("/methodology/","methodology","#methodology");
   try {
     await page.waitForFunction(()=>document.querySelectorAll("#data-health-body tr").length===9,undefined,{timeout:90000});
@@ -329,7 +331,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-11");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-12");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
