@@ -109,12 +109,14 @@ def main():
     funds=sb.rpc("get_holdings_import_funds").execute().data or []
     if len(funds)<90: raise RuntimeError(f"Expected a dynamic Top 100, found only {len(funds)}. Refusing portfolio import.")
 
-    # Avoid downloading the large upstream database on every daily run.
-    # Re-run only when the current Top100 has a gap in the newest available month.
+    # Normal scheduled runs only fetch when the latest month is incomplete.
+    # A separate one-time workflow sets FORCE_HISTORICAL_BACKFILL=1 to bypass
+    # this guard and fill every available missing fund/month pair in the 36-month window.
+    force_history=os.getenv("FORCE_HISTORICAL_BACKFILL","0").strip().lower() in {"1","true","yes"}
     latest_rows=sb.table("portfolio_snapshots").select("report_month").order(
         "report_month",desc=True
     ).limit(1).execute().data or []
-    if latest_rows:
+    if latest_rows and not force_history:
         latest_month=latest_rows[0]["report_month"]
         covered=set()
         offset=0
@@ -132,6 +134,8 @@ def main():
         if not missing:
             print("SKIP_IMPORT: all current Top100 funds already have the latest available monthly portfolio.")
             return
+    elif force_history:
+        print("FORCE_HISTORICAL_BACKFILL: scanning all available fund/month pairs in the 36-month window.")
 
     session=requests.Session()
     tag,url,size,release_url=latest_release(session)
@@ -243,9 +247,10 @@ def main():
             matched_periods+=len(by_period)
         con.close()
     changes=sb.rpc("refresh_fund_holding_changes").execute().data
+    health=sb.rpc("refresh_data_health_summary_cache").execute().data
     print("RESULT",{"release":tag,"top100":len(funds),"matched":len(matched),
                    "unmatched":len(unmatched),"imported_fund_months":imported_pairs,
                    "rows_inserted":imported_rows,"cutoff":cutoff,
-                   "holding_changes_refresh":changes})
+                   "holding_changes_refresh":changes,"data_health_rows_refreshed":health})
 
 if __name__=="__main__": main()

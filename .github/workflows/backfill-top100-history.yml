@@ -1,0 +1,34 @@
+name: Backfill Top 100 historical portfolio gaps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/import_all_amc_holdings.py"
+      - ".github/workflows/backfill-top100-history.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-amc-holdings-import
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt zstandard
+      - name: Backfill all available missing Top 100 fund-month pairs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FORCE_HISTORICAL_BACKFILL: "1"
+        run: python pipeline/import_all_amc_holdings.py
