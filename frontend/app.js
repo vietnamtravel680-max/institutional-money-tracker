@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -844,8 +844,9 @@
             getJson("rpc/get_top100_changes_summary?p_report_month="+reportMonth).catch(()=>[]),
             getJson("rpc/get_top100_changes_coverage?p_report_month="+reportMonth).catch(()=>[])
           ]);
+          state.portfolioChangeMonth=reportMonth;
           renderPortfolioRows(changeRows,"changes");
-          $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+(changeCoverage[0]?.fund_count??"—")+" current/prior Top 100 funds. Quantity changes can include corporate actions.";
+          $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+(changeCoverage[0]?.fund_count??"—")+" current/prior Top 100 funds. Each fund is counted once per stock. Reported value change includes market-price movement and review flags identify corporate-action checks.";
         }else{
           renderPortfolioRows([],"changes");
         }

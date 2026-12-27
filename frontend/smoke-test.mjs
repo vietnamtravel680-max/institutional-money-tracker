@@ -207,7 +207,23 @@ try {
   const screenRoute=await openRoute("/screeners/","screeners","#stock-screener");
   const screenRows=await page.locator("#screener-body tr").count();
   const portfolioRoute=await openRoute("/portfolios/","portfolios","#portfolio");
+  await page.waitForFunction(()=>document.querySelectorAll("#portfolio-consensus-chart rect.bar-mark").length>=5 &&
+    document.querySelectorAll("#changes-body tr[data-isin]").length>=5,undefined,{timeout:90000});
   const portfolioRows=await page.locator("#holdings-body tr").count();
+  const portfolioChangeRows=await page.locator("#changes-body tr[data-isin]").count();
+  const portfolioReviewCells=await page.locator("#changes-body tr[data-isin] td:nth-child(5)").count();
+  if(portfolioChangeRows<5 || portfolioReviewCells<5)throw new Error("Monthly fund consensus table did not load review flags.");
+  await page.locator("#portfolio-change-filter").selectOption("BUY_BREADTH");
+  const buyBreadthRows=await page.locator("#changes-body tr[data-isin]").count();
+  await page.locator("#portfolio-change-filter").selectOption("SELL_BREADTH");
+  const sellBreadthRows=await page.locator("#changes-body tr[data-isin]").count();
+  await page.locator("#portfolio-change-filter").selectOption("ALL");
+  await page.locator("#portfolio-change-sort").selectOption("quantity");
+  await page.locator("#portfolio-change-sort").selectOption("value");
+  const consensusCsvPromise=page.waitForEvent("download");
+  await page.locator("#portfolio-changes-export").click();
+  const consensusCsv=await consensusCsvPromise;
+  if(!consensusCsv.suggestedFilename().endsWith(".csv"))throw new Error("Top 100 consensus CSV export failed.");
   const aumRoute=await openRoute("/aum/","aum","#aum-intelligence");
   await page.waitForFunction(()=>document.querySelectorAll("#top100-aum-chart path.series-line").length>0 &&
     document.querySelectorAll("#amfi-monthly-aum-chart path.series-line").length===2 &&
@@ -263,7 +279,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-7");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-8");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
@@ -277,6 +293,9 @@ try {
   console.log("FII_INCREASED_SCREEN_ROWS",fiiBuyRows);
   console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
   console.log("PORTFOLIO_ROWS",portfolioRows);
+  console.log("PORTFOLIO_CONSENSUS_ROWS",portfolioChangeRows);
+  console.log("PORTFOLIO_BREADTH_FILTERS",JSON.stringify({buyBreadthRows,sellBreadthRows}));
+  console.log("PORTFOLIO_CONSENSUS_CSV",consensusCsv.suggestedFilename());
   console.log("AUM_METRICS",JSON.stringify(aumMetrics));
   console.log("AMFI_CATEGORY_OPTIONS",categoryOptions);
   console.log("AMFI_EQUITY_CATEGORY_AUM",categoryAum);

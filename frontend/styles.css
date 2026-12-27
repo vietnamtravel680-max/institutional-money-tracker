@@ -147,3 +147,10 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
 #amfi-monthly-category-body tr.selected-category-row{background:#eaf2ff}
 #amfi-monthly-category-body tr.selected-category-row td:first-child{font-weight:800;color:var(--blue)}
 @media(max-width:700px){.monthly-aum-actions{justify-content:flex-start;width:100%}#amfi-monthly-category-filter{width:100%;max-width:none}.monthly-aum-actions .section-aside{margin-left:auto}}
+
+.portfolio-change-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.portfolio-change-controls>label{font-size:10px;font-weight:800;color:var(--muted)}
+.portfolio-change-controls select{height:36px;min-width:185px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--ink);padding:0 9px;font:600 11px "DM Sans",sans-serif}
+#portfolio-consensus-chart{width:100%;min-height:220px;display:block;margin:5px 0 10px}
+#changes-body td:nth-child(2),#changes-body td:nth-child(3),#changes-body td:nth-child(4),#changes-body td:nth-child(5){white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.portfolio-change-controls{align-items:stretch}.portfolio-change-controls select{width:100%;min-width:0}.portfolio-change-controls button{align-self:flex-start}}
