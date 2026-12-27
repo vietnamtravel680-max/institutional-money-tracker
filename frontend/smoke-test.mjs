@@ -174,16 +174,16 @@ try {
     const name=document.querySelector("#selected-fund-name")?.textContent?.trim();
     return name && name!=="Select a fund from the Top 100 ranking" &&
       document.querySelectorAll("#fund-nav-chart path.series-line").length > 0 &&
-      document.querySelectorAll("#fund-aum-chart path.series-line").length > 0;
+      document.querySelectorAll("#fund-aum-chart rect.bar-mark").length > 0;
   },undefined,{timeout:90000});
   const fundMetrics=await page.evaluate(()=>({
     selectedFund:document.querySelector("#selected-fund-name")?.textContent?.trim()||null,
     navLines:document.querySelectorAll("#fund-nav-chart path.series-line").length,
-    aumLines:document.querySelectorAll("#fund-aum-chart path.series-line").length,
+    aumBars:document.querySelectorAll("#fund-aum-chart rect.bar-mark").length,
     positionRows:document.querySelectorAll("#fund-positions-body tr").length,
     changeRows:document.querySelectorAll("#fund-changes-body tr").length
   }));
-  if(fundMetrics.navLines<1 || fundMetrics.aumLines<1) throw new Error("Fund NAV/AUM charts failed.");
+  if(fundMetrics.navLines<1 || fundMetrics.aumBars<1) throw new Error("Fund NAV/AUM charts failed.");
 
   // Test investor-specific screener filters, then follow a company to its own page.
   await openRoute("/screeners/","screeners","#stock-screener");
@@ -251,23 +251,22 @@ try {
   const consensusCsv=await consensusCsvPromise;
   if(!consensusCsv.suggestedFilename().endsWith(".csv"))throw new Error("Top 100 consensus CSV export failed.");
   const aumRoute=await openRoute("/aum/","aum","#aum-intelligence");
-  await page.waitForFunction(()=>document.querySelectorAll("#top100-aum-chart path.series-line").length>0 &&
-    document.querySelectorAll("#amfi-monthly-aum-chart path.series-line").length===2 &&
+  await page.waitForFunction(()=>document.querySelectorAll("#top100-aum-chart rect.bar-mark").length>0 &&
+    document.querySelectorAll("#amfi-monthly-aum-chart rect.bar-mark").length>=50 &&
     document.querySelectorAll("#amfi-monthly-flows-chart rect.bar-mark").length>=12,
     undefined,{timeout:90000});
   const aumMetrics=await page.evaluate(()=>({
     latest:document.querySelector("#aum-total-latest")?.textContent?.trim(),
     growth:document.querySelector("#aum-growth-three-year")?.textContent?.trim(),
     amcRows:document.querySelectorAll("#aum-amc-body tr").length,
-    quarterlyLines:document.querySelectorAll("#top100-aum-chart path.series-line").length,
-    monthlyAumLines:document.querySelectorAll("#amfi-monthly-aum-chart path.series-line").length,
-    monthlyAumDots:document.querySelectorAll("#amfi-monthly-aum-chart circle.series-dot").length,
+    quarterlyBars:document.querySelectorAll("#top100-aum-chart rect.bar-mark").length,
+    monthlyAumBars:document.querySelectorAll("#amfi-monthly-aum-chart rect.bar-mark").length,
     monthlyFlowBars:document.querySelectorAll("#amfi-monthly-flows-chart rect.bar-mark").length,
     monthlyCategoryRows:document.querySelectorAll("#amfi-monthly-category-body tr").length,
     monthlyNote:document.querySelector("#amfi-monthly-aum-note")?.textContent?.trim()||null,
     monthlyNetAum:document.querySelector("#amfi-monthly-net-aum")?.textContent?.trim()||null
   }));
-  if(aumMetrics.monthlyAumDots<50 || aumMetrics.monthlyFlowBars<12 || aumMetrics.monthlyCategoryRows<4 ||
+  if(aumMetrics.monthlyAumBars<50 || aumMetrics.monthlyFlowBars<12 || aumMetrics.monthlyCategoryRows<4 ||
      !/36 monthly (reports|data points)/.test(aumMetrics.monthlyNote||"") || !aumMetrics.monthlyNetAum || aumMetrics.monthlyNetAum==="—") {
     throw new Error("Monthly AMFI category AUM / flows history did not load correctly: "+JSON.stringify(aumMetrics));
   }
@@ -315,7 +314,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-9");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-10");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
@@ -347,7 +346,7 @@ try {
 
   if(pageErrors.length || apiErrors.length || failedResponses.length) throw new Error("Browser or API errors detected.");
   if(screenRows<2 || portfolioRows<2 || flowLines<2) throw new Error("A dedicated research page did not load its data.");
-  if(aumMetrics.trendLines<1 || aumMetrics.amcRows<1 || !aumMetrics.latest || aumMetrics.latest==="—") throw new Error("AUM page did not load.");
+  if(aumMetrics.quarterlyBars<1 || aumMetrics.amcRows<1 || !aumMetrics.latest || aumMetrics.latest==="—") throw new Error("AUM page did not load.");
 } finally {
   await browser.close();
 }
