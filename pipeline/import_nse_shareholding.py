@@ -198,7 +198,7 @@ def main():
         unique[(row["issuer_isin"],row["quarter_end"],row["investor_type"])]=row
     values=list(unique.values())
     for start in range(0,len(values),500):
-        sb.table("shareholding_disclosures").upsert(values[start:start+500],on_conflict="issuer_name,quarter_end,investor_type").execute()
+        sb.table("shareholding_disclosures").upsert(values[start:start+500],on_conflict="issuer_isin,quarter_end,investor_type").execute()
     print("IMPORT_RESULT",{"mapped_equities":len(by_symbol),"selected_filings":len(selected),
       "rows_upserted":len(values),"quarters":sorted({x["quarter_end"] for x in values}),
       "download_failures":len(failures),"failure_sample":failures[:20],"api_window_failures":window_failures})
