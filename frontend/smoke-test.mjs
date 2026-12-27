@@ -125,6 +125,12 @@ try {
   await page.locator("#stock-fund-changes-export").click();
   const fundChangesCsv=await fundChangesCsvPromise;
   if(!fundChangesCsv.suggestedFilename().endsWith(".csv")) throw new Error("Monthly fund changes CSV export failed.");
+  const notComparableOption=await page.locator("#stock-fund-change-filter option[value='NOT_COMPARABLE']").count();
+  if(notComparableOption!==1)throw new Error("Not-comparable stock-fund filter option is missing.");
+  await page.locator("#stock-fund-change-filter").selectOption("NOT_COMPARABLE");
+  const notComparableRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
+  await page.locator("#stock-fund-change-filter").selectOption("ALL");
+
 
   // Investor-category selection must re-render without losing the stock selection.
   await page.locator('[data-owner-view="FII"]').click();
@@ -284,11 +290,6 @@ try {
   if(!monthlyCsv.suggestedFilename().endsWith(".csv"))throw new Error("Monthly category AUM CSV export failed.");
   await categorySelect.selectOption("__ALL__");
 
-  const notComparableOption=await page.locator("#stock-fund-change-filter option[value='NOT_COMPARABLE']").count();
-  if(notComparableOption!==1)throw new Error("Not-comparable stock-fund filter option is missing.");
-  await page.locator("#stock-fund-change-filter").selectOption("NOT_COMPARABLE");
-  const notComparableRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
-  await page.locator("#stock-fund-change-filter").selectOption("ALL");
   const flowsRoute=await openRoute("/flows/","flows","#flows");
   const flowLines=await page.locator("#flows-chart path.series-line").count();
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
