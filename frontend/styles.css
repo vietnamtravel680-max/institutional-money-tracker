@@ -139,3 +139,11 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
 .monthly-aum-table{margin-top:14px}
 @media(max-width:900px){.monthly-aum-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.monthly-aum-charts{grid-template-columns:1fr}}
 @media(max-width:520px){.monthly-aum-section{padding:12px}.monthly-aum-kpi{padding:11px}.monthly-aum-kpi span{font-size:9px}.monthly-aum-kpi strong{font-size:16px}}
+
+.monthly-aum-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+#amfi-monthly-category-filter{min-width:230px;max-width:340px;height:36px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--ink);padding:0 10px;font:600 11px "DM Sans",sans-serif}
+#amfi-monthly-category-body tr[data-category-key]{cursor:pointer}
+#amfi-monthly-category-body tr[data-category-key]:hover{background:#f2f6fc}
+#amfi-monthly-category-body tr.selected-category-row{background:#eaf2ff}
+#amfi-monthly-category-body tr.selected-category-row td:first-child{font-weight:800;color:var(--blue)}
+@media(max-width:700px){.monthly-aum-actions{justify-content:flex-start;width:100%}#amfi-monthly-category-filter{width:100%;max-width:none}.monthly-aum-actions .section-aside{margin-left:auto}}
