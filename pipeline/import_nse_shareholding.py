@@ -63,10 +63,14 @@ def parse_xbrl(xml_bytes):
         tag=local(el.tag)
         if tag not in {SHARES_TAG,PCT_TAG}: continue
         members,period_end=contexts.get(el.attrib.get("contextRef"),([],None))
-        if not period_end or len(members)!=1 or members[0] not in MEMBERS: continue
+        investor_members=[member for member in members if member in MEMBERS]
+        # Some issuer filings add a second explicit dimension (e.g. share class).
+        # Keep the investor classification only when exactly one recognized
+        # FII/DII/MF member is present; ignore unrelated dimensions.
+        if not period_end or len(investor_members)!=1: continue
         try: value=float((el.text or "").strip())
         except (ValueError,TypeError): continue
-        investor=MEMBERS[members[0]]
+        investor=MEMBERS[investor_members[0]]
         values[(investor,period_end)]["shares_held" if tag==SHARES_TAG else "holding_pct"]=value
     out=[]
     for (investor,period_end),vals in values.items():

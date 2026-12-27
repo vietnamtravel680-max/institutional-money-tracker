@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "pipeline/retry_stale_shareholding.py"
+      - "pipeline/import_nse_shareholding.py"
       - ".github/workflows/retry-stale-nse-shareholding.yml"
       - "supabase/migrations/20261227_stale_shareholding_retry_rpc.sql"
   schedule:

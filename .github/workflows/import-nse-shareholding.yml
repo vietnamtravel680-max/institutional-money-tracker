@@ -4,11 +4,6 @@ on:
   schedule:
     # Backfills a rolling three-year window; repeat after the quarterly disclosure deadline.
     - cron: "30 4 25 1,4,7,10 *"
-  push:
-    branches: [main]
-    paths:
-      - "pipeline/import_nse_shareholding.py"
-      - ".github/workflows/import-nse-shareholding.yml"
 permissions:
   contents: read
 concurrency:

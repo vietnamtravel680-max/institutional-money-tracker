@@ -70,6 +70,7 @@ def main() -> None:
     rows_by_key = {}
     failures = []
     incomplete = []
+    empty_parses = []
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {
             pool.submit(process_item, item, stale_by_symbol[symbol]): symbol
@@ -79,6 +80,8 @@ def main() -> None:
             symbol = futures[future]
             try:
                 rows = future.result()
+                if not rows:
+                    empty_parses.append((symbol, latest_by_symbol[symbol].get("xbrl")))
                 types = {row["investor_type"] for row in rows}
                 if not {"FII", "DII"}.issubset(types):
                     incomplete.append((symbol, sorted(types)))
@@ -106,6 +109,7 @@ def main() -> None:
             "rows_upserted": len(values),
             "missing_filings": missing_filings,
             "incomplete_investor_types": incomplete,
+            "empty_xbrl_parses": empty_parses,
             "download_failures": failures,
             "data_health_rows_refreshed": refreshed,
             "source_api": api_url,
