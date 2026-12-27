@@ -87,7 +87,7 @@ def month_from_url(url):
 
 def workbook_sheets(content: bytes):
     """Read both legacy BIFF .xls and OOXML .xlsx AMFI publications."""
-    if content[:4] == b"PK\\x03\\x04":
+    if content[:4] == b"PK\x03\x04":
         workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
         sheets = {
             name: [list(row) for row in workbook[name].iter_rows(values_only=True)]
