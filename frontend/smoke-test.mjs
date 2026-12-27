@@ -32,7 +32,10 @@ async function openRoute(path, pageType, visibleSelector) {
       status: document.querySelector("#connection-status")?.textContent?.trim() || null,
       title: document.title,
       targetVisible: !!target && getComputedStyle(target).display !== "none",
-      navLinks: document.querySelectorAll(".topbar nav a").length
+      navLinks: document.querySelectorAll(".topbar nav a").length,
+      screenerDebug: document.querySelector("#screener-period")?.textContent?.trim()||null,
+      stockDebug: document.querySelector("#stock-universe-note")?.textContent?.trim()||null,
+      homeDebug: document.querySelector("#dashboard-state")?.textContent?.trim()||null
     };
   }, {pageType,visibleSelector});
   if (!response || response.status() >= 400 || result.pageType !== pageType || !result.targetVisible ||
