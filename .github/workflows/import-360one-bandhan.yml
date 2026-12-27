@@ -1,38 +1,66 @@
 name: Fallback AMC adapters for 360 ONE, Bandhan and HSBC
+
 on:
   push:
     branches: [main]
     paths:
       - "pipeline/import_360one_bandhan_holdings.py"
       - "pipeline/fetch_target_amc_holdings.py"
+      - "pipeline/check_fallback_amc_coverage.py"
       - ".github/workflows/import-360one-bandhan.yml"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Force the full fallback backfill even if latest-month funds are already covered"
+        required: false
+        type: boolean
+        default: false
+  workflow_run:
+    workflows:
+      - Import all-AMC monthly holdings
+    types: [completed]
   schedule:
     - cron: "30 5 15 * *"
+
 permissions:
   contents: read
+
 concurrency:
   group: 360one-bandhan-holdings
-  cancel-in-progress: true
+  cancel-in-progress: false
+
 jobs:
   import:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - name: Install tracker and AMC parser dependencies
+        with:
+          python-version: "3.12"
+      - name: Install Supabase and parser dependencies
+        run: pip install -r pipeline/requirements.txt
+      - name: Check whether a tracked fallback-AMC fund is missing latest-month holdings
+        id: preflight
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FORCE_FALLBACK: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+        run: python pipeline/check_fallback_amc_coverage.py
+      - name: Clone official AMC portfolio parser adapters
+        if: steps.preflight.outputs.needed == 'true'
         run: |
-          pip install -r pipeline/requirements.txt
           git clone --depth 1 https://github.com/captn3m0/india-mutual-funds-info.git /tmp/india-mf
           pip install -e /tmp/india-mf
       - name: Fetch and parse only relevant 360 ONE, Bandhan and HSBC disclosures
+        if: steps.preflight.outputs.needed == 'true'
         env:
           PYTHONPATH: /tmp/india-mf/src
           UPSTREAM_DIR: /tmp/india-mf
         run: python pipeline/fetch_target_amc_holdings.py
-      - name: Import current Top 100 schemes into Supabase
+      - name: Import missing current/prior Top 100 scheme-months into Supabase
+        if: steps.preflight.outputs.needed == 'true'
         env:
           UPSTREAM_DIR: /tmp/india-mf
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
