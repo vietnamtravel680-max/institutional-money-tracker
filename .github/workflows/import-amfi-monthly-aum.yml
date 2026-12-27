@@ -1,0 +1,35 @@
+name: Import AMFI monthly category AUM
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-amfi-monthly-aum.yml"
+      - "pipeline/import_amfi_monthly_aum.py"
+      - "pipeline/requirements.txt"
+  schedule:
+    - cron: "30 3 20 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amfi-monthly-category-aum
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pipeline requirements
+        run: pip install -r pipeline/requirements.txt
+      - name: Import official AMFI monthly category AUM and flows
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/import_amfi_monthly_aum.py
