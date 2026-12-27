@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import calendar
 import os
+from io import BytesIO
 import re
 import sys
 import time
@@ -18,6 +19,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 import xlrd
+from openpyxl import load_workbook
 from supabase import create_client
 
 INDEX_URL = "https://www.amfiindia.com/research-information/amfi-monthly"
@@ -83,21 +85,55 @@ def month_from_url(url):
     return date(year, month, calendar.monthrange(year, month)[1])
 
 
-def find_header_row(sheet):
-    for row_index in range(min(sheet.nrows, 20)):
-        labels = [as_text(sheet.cell_value(row_index, col)).lower() for col in range(sheet.ncols)]
+def workbook_sheets(content: bytes):
+    """Read both legacy BIFF .xls and OOXML .xlsx AMFI publications."""
+    if content[:4] == b"PK\\x03\\x04":
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+        sheets = {
+            name: [list(row) for row in workbook[name].iter_rows(values_only=True)]
+            for name in workbook.sheetnames
+        }
+        workbook.close()
+        fmt = "xlsx"
+    else:
+        workbook = xlrd.open_workbook(file_contents=content)
+        sheets = {}
+        for name in workbook.sheet_names():
+            sheet = workbook.sheet_by_name(name)
+            sheets[name] = [sheet.row_values(i) for i in range(sheet.nrows)]
+        fmt = "xls"
+    return sheets, fmt
+
+
+def find_header_row(rows):
+    for row_index in range(min(len(rows), 25)):
+        labels = [as_text(value).lower() for value in rows[row_index]]
         joined = " | ".join(labels)
         if "scheme name" in joined and "average" in joined and "asset" in joined:
             return row_index, labels
-    raise RuntimeError(f"Could not find MCR_Report header in {sheet.name}")
+    raise RuntimeError("No report header with scheme name and average assets found")
 
 
 def workbook_category_rows(content: bytes, report_month: date, source_url: str):
-    book = xlrd.open_workbook(file_contents=content)
-    if "MCR_Report" not in book.sheet_names():
-        raise RuntimeError(f"No MCR_Report sheet in {source_url}")
-    sheet = book.sheet_by_name("MCR_Report")
-    header_index, labels = find_header_row(sheet)
+    sheets, file_format = workbook_sheets(content)
+    candidates = []
+    for candidate_sheet, rows in sheets.items():
+        try:
+            header_index, labels = find_header_row(rows)
+            name_score = 10 if "mcr" in candidate_sheet.lower() else 0
+            candidates.append((name_score, candidate_sheet, rows, header_index, labels))
+        except RuntimeError:
+            continue
+    if not candidates:
+        raise RuntimeError(
+            f"No sheet with AMFI scheme/category AUM headers in {list(sheets)} "
+            f"({file_format}) for {source_url}"
+        )
+    _, sheet_name, sheet_rows, header_index, labels = sorted(
+        candidates, key=lambda item: item[0], reverse=True
+    )[0]
+    print("MONTHLY_AUM_WORKBOOK", report_month.isoformat(),
+          "format", file_format, "sheets", list(sheets), "selected", sheet_name)
     header_map = {name: i for i, name in enumerate(labels) if name}
 
     def col_contains(term, fallback):
@@ -125,9 +161,10 @@ def workbook_category_rows(content: bytes, report_month: date, source_url: str):
     group = "Unclassified"
     leaf_count = 0
 
-    for row_index in range(header_index + 1, sheet.nrows):
-        raw_code = as_text(sheet.cell_value(row_index, c_code))
-        label = as_text(sheet.cell_value(row_index, c_label))
+    for row_index in range(header_index + 1, len(sheet_rows)):
+        row = sheet_rows[row_index] + [None] * max(0, 11 - len(sheet_rows[row_index]))
+        raw_code = as_text(row[c_code])
+        label = as_text(row[c_label])
         if not label:
             continue
         code = raw_code.strip()
@@ -141,13 +178,13 @@ def workbook_category_rows(content: bytes, report_month: date, source_url: str):
         if not LOWER_ROMAN.fullmatch(code.lower()):
             continue
 
-        scheme_count = as_decimal(sheet.cell_value(row_index, c_schemes))
-        folio_count = as_decimal(sheet.cell_value(row_index, c_folios))
-        mobilized = as_decimal(sheet.cell_value(row_index, c_mobilized))
-        redemptions = as_decimal(sheet.cell_value(row_index, c_redemptions))
-        net_flows = as_decimal(sheet.cell_value(row_index, c_net))
-        net_aum = as_decimal(sheet.cell_value(row_index, c_aum))
-        monthly_aaum = as_decimal(sheet.cell_value(row_index, c_aaum))
+        scheme_count = as_decimal(row[c_schemes])
+        folio_count = as_decimal(row[c_folios])
+        mobilized = as_decimal(row[c_mobilized])
+        redemptions = as_decimal(row[c_redemptions])
+        net_flows = as_decimal(row[c_net])
+        net_aum = as_decimal(row[c_aum])
+        monthly_aaum = as_decimal(row[c_aaum])
         if scheme_count <= 0 and net_aum == 0 and monthly_aaum == 0:
             continue
 
