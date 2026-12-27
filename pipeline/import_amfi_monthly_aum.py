@@ -6,6 +6,7 @@ keeps this data separate from quarterly scheme-wise Average AUM history.
 from __future__ import annotations
 
 import calendar
+import os
 import re
 import sys
 import time
@@ -134,7 +135,7 @@ def workbook_category_rows(content: bytes, report_month: date, source_url: str):
             section = label
             group = "Unclassified"
             continue
-        if code.upper() in UPPER_GROUPS:
+        if code in UPPER_GROUPS:
             group = label
             continue
         if not LOWER_ROMAN.fullmatch(code.lower()):
@@ -206,8 +207,8 @@ def workbook_category_rows(content: bytes, report_month: date, source_url: str):
 
 
 def main():
-    supabase_url = __import__("os").environ.get("SUPABASE_URL")
-    supabase_key = __import__("os").environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    supabase_url = os.environ.get("SUPABASE_URL")
+    supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not supabase_url or not supabase_key:
         raise RuntimeError("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY")
     client = create_client(supabase_url, supabase_key)
