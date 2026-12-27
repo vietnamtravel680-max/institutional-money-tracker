@@ -209,6 +209,23 @@ try {
   const portfolioRoute=await openRoute("/portfolios/","portfolios","#portfolio");
   await page.waitForFunction(()=>document.querySelectorAll("#portfolio-consensus-chart rect.bar-mark").length>=5 &&
     document.querySelectorAll("#changes-body tr[data-isin]").length>=5,undefined,{timeout:90000});
+  const holdingsMonthOptions=await page.locator("#portfolio-holdings-month option").count();
+  const changesMonthOptions=await page.locator("#portfolio-changes-month-select option").count();
+  if(holdingsMonthOptions<6 || changesMonthOptions<6)throw new Error("Historical portfolio month selectors did not populate.");
+  const initialChangeMonth=await page.locator("#portfolio-changes-month-select").inputValue();
+  const previousChangeMonth=await page.locator("#portfolio-changes-month-select option").nth(1).getAttribute("value");
+  await page.locator("#portfolio-changes-month-select").selectOption(previousChangeMonth);
+  await page.waitForFunction(month=>document.querySelector("#portfolio-changes-month")?.textContent?.includes(
+    new Date(month+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})),
+    previousChangeMonth,{timeout:90000});
+  await page.locator("#portfolio-changes-month-select").selectOption(initialChangeMonth);
+  const initialHoldingsMonth=await page.locator("#portfolio-holdings-month").inputValue();
+  const previousHoldingsMonth=await page.locator("#portfolio-holdings-month option").nth(1).getAttribute("value");
+  await page.locator("#portfolio-holdings-month").selectOption(previousHoldingsMonth);
+  await page.waitForFunction(month=>document.querySelector("#portfolio-date")?.textContent?.includes(
+    new Date(month+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})),
+    previousHoldingsMonth,{timeout:90000});
+  await page.locator("#portfolio-holdings-month").selectOption(initialHoldingsMonth);
   const portfolioRows=await page.locator("#holdings-body tr").count();
   const portfolioChangeRows=await page.locator("#changes-body tr[data-isin]").count();
   const portfolioReviewCells=await page.locator("#changes-body tr[data-isin] td:nth-child(5)").count();
@@ -293,6 +310,7 @@ try {
   console.log("FII_INCREASED_SCREEN_ROWS",fiiBuyRows);
   console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
   console.log("PORTFOLIO_ROWS",portfolioRows);
+  console.log("PORTFOLIO_MONTH_OPTIONS",JSON.stringify({holdingsMonthOptions,changesMonthOptions}));
   console.log("PORTFOLIO_CONSENSUS_ROWS",portfolioChangeRows);
   console.log("PORTFOLIO_BREADTH_FILTERS",JSON.stringify({buyBreadthRows,sellBreadthRows}));
   console.log("PORTFOLIO_CONSENSUS_CSV",consensusCsv.suggestedFilename());
