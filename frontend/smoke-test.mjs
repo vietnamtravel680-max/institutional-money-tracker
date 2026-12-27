@@ -97,6 +97,7 @@ try {
       quantityBars:document.querySelectorAll("#stock-fund-quantity-chart rect.bar-mark").length,
       fundRows:document.querySelectorAll("#stock-fund-change-body tr[data-scheme-code]").length,
       schemeCodes:Array.from(document.querySelectorAll("#stock-fund-change-body tr[data-scheme-code]")).map(tr=>tr.dataset.schemeCode),
+      changeTypes:Array.from(document.querySelectorAll("#stock-fund-change-body tr[data-scheme-code]")).map(tr=>tr.dataset.changeType),
       added:read("stock-funds-added"),
       increased:read("stock-funds-increased"),
       reduced:read("stock-funds-reduced"),
@@ -107,6 +108,10 @@ try {
   if(fundMovementMetrics.activityBars<12 || fundMovementMetrics.quantityBars<12) throw new Error("Monthly fund activity/quantity charts did not render.");
   if(fundMovementMetrics.fundRows<2) throw new Error("Fund-by-fund stock movement list did not load.");
   if(new Set(fundMovementMetrics.schemeCodes).size!==fundMovementMetrics.fundRows) throw new Error("Duplicate scheme rows remain in the stock fund movement table.");
+  for(const [type,label] of [["NEW_ENTRY","added"],["INCREASED","increased"],["REDUCED","reduced"],["EXIT","exited"]]){
+    const actual=fundMovementMetrics.changeTypes.filter(x=>x===type).length;
+    if(actual!==Number(fundMovementMetrics[label])) throw new Error("Fund movement chart/KPI does not match fund rows for "+type);
+  }
   await page.locator("#stock-fund-change-filter").selectOption("INCREASED");
   const increasedRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
   await page.locator("#stock-fund-change-filter").selectOption("REDUCED");
@@ -224,7 +229,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-2");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-3");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);

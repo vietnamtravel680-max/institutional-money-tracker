@@ -272,7 +272,7 @@
         x.quantity_change==null?"—":(Number(x.quantity_change)>0?"+":"")+fmt(x.quantity_change,0),
         x.quantity_change_pct==null?"—":(Number(x.quantity_change_pct)>0?"+":"")+fmt(x.quantity_change_pct,1)+"%",
         signedCr(x.value_change_inr),signedCr(x.current_value_inr),x.corporate_action_review?"Review":"—"]);
-      tr.className="stock-row";tr.dataset.schemeCode=x.scheme_code||"";
+      tr.className="stock-row";tr.dataset.schemeCode=x.scheme_code||"";tr.dataset.changeType=x.change_type||"";
       if(x.corporate_action_review)tr.title="Reported change requires corporate-action / disclosure review";
     });
     $("#stock-fund-changes-count").textContent=rows.length+" funds";
