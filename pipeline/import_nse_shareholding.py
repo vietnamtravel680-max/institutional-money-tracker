@@ -42,7 +42,7 @@ def normalize_pct(value):
     if abs(value)<=1.5: return value*100.0
     return value
 
-def parse_xbrl(xml_bytes):
+def parse_xbrl(xml_bytes,fallback_period=None):
     root=ET.fromstring(xml_bytes)
     contexts={}
     quarter_ends={(3,31),(6,30),(9,30),(12,31)}
@@ -57,6 +57,12 @@ def parse_xbrl(xml_bytes):
                     d=dateparser.parse(node.text.strip()).date()
                     if (d.month,d.day) in quarter_ends: period_end=d.isoformat()
                 except Exception: pass
+        # NSE XBRL V1.1 filings (introduced in late 2025) can carry a
+        # filing-date instant instead of the quarter-end instant. The filing
+        # date identifies the reporting quarter, so use it when the context
+        # itself is not a standard quarter-end date.
+        if period_end is None and fallback_period is not None:
+            period_end=fallback_period.isoformat()
         if cid: contexts[cid]=(members,period_end)
     values=defaultdict(dict)
     for el in root.iter():
@@ -120,7 +126,9 @@ def download_xbrl(url):
 def process_item(item,security):
     url=item.get("xbrl")
     if not url or url.endswith("/-"): return []
-    parsed=parse_xbrl(download_xbrl(url))
+    filing_date=parse_date_field(item.get("date") or item.get("broadcastDate"))
+    fallback_period=quarter_end_for(filing_date) if filing_date else None
+    parsed=parse_xbrl(download_xbrl(url),fallback_period=fallback_period)
     return [{"issuer_isin":security["isin"],
              "issuer_name":security.get("security_name") or item.get("name") or item.get("symbol"),
              **row,"source_url":url} for row in parsed]
