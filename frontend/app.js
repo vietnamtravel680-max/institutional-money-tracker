@@ -256,34 +256,87 @@
       await loadStockPortfolios(security);
     }catch(err){console.error(err);$("#selected-stock-meta").textContent="Could not load stock data: "+err.message;emptyRow($("#stock-history-body"),19,"The stock history query failed. Check the data connection.");}
   }
+  function renderStockFundChangeTable() {
+    const body=$("#stock-fund-change-body");if(!body)return;
+    const selected=$("#stock-fund-change-filter")?.value||"ALL";
+    const rows=state.stockFundChanges.filter(x=>selected==="ALL"||x.change_type===selected);
+    body.replaceChildren();
+    if(!rows.length){emptyRow(body,8,"No fund position changes match this filter in the latest report month.");$("#stock-fund-changes-count").textContent="0 funds";return;}
+    rows.forEach(x=>{
+      const signedCr=v=>v==null?"—":(Number(v)>0?"+":"")+moneyCr(v);
+      const actionLabel=({NEW_ENTRY:"New entry",INCREASED:"Increased",REDUCED:"Reduced",EXIT:"Exited",UNCHANGED:"Unchanged"})[x.change_type]||x.change_type||"—";
+      const tr=appendRow(body,[x.scheme_name||"Tracked fund",x.amc_name||"—",actionLabel,
+        x.quantity_change==null?"—":(Number(x.quantity_change)>0?"+":"")+fmt(x.quantity_change,0),
+        x.quantity_change_pct==null?"—":(Number(x.quantity_change_pct)>0?"+":"")+fmt(x.quantity_change_pct,1)+"%",
+        signedCr(x.value_change_inr),signedCr(x.current_value_inr),x.corporate_action_review?"Review":"—"]);
+      tr.className="stock-row";tr.dataset.schemeCode=x.scheme_code||"";
+      if(x.corporate_action_review)tr.title="Reported change requires corporate-action / disclosure review";
+    });
+    $("#stock-fund-changes-count").textContent=rows.length+" funds";
+  }
+
+  function renderStockFundChangeHistory(rows) {
+    state.stockFundChangeHistory=rows||[];
+    const data=state.stockFundChangeHistory.slice().sort((a,b)=>a.report_month.localeCompare(b.report_month));
+    if(!data.length){
+      drawGroupedBarChart("stock-fund-activity-chart",[],[],{});
+      drawGroupedBarChart("stock-fund-quantity-chart",[],[],{});
+      ["stock-funds-added","stock-funds-increased","stock-funds-reduced","stock-funds-exited","stock-fund-net-quantity"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
+      $("#stock-fund-activity-note").textContent="No monthly mutual-fund position-change history is available for this stock.";
+      $("#stock-fund-quantity-note").textContent="No comparable monthly quantity history is available.";
+      return;
+    }
+    const latest=data[data.length-1];
+    $("#stock-funds-added").textContent=fmt(latest.funds_added,0);
+    $("#stock-funds-increased").textContent=fmt(latest.funds_increased,0);
+    $("#stock-funds-reduced").textContent=fmt(latest.funds_reduced,0);
+    $("#stock-funds-exited").textContent=fmt(latest.funds_exited,0);
+    $("#stock-fund-net-quantity").textContent=(Number(latest.net_quantity_change)>0?"+":"")+fmt(latest.net_quantity_change,0);
+    const labels=data.map(x=>dateLabel(x.report_month));
+    drawGroupedBarChart("stock-fund-activity-chart",labels,[
+      {name:"New entries",color:"#3978d7",values:data.map(x=>Number(x.funds_added||0))},
+      {name:"Increased",color:"#159b82",values:data.map(x=>Number(x.funds_increased||0))},
+      {name:"Reduced",color:"#d58a35",values:data.map(x=>-Number(x.funds_reduced||0))},
+      {name:"Exited",color:"#ba5966",values:data.map(x=>-Number(x.funds_exited||0))}
+    ],{height:280,valueFormat:v=>fmt(v,0)});
+    drawGroupedBarChart("stock-fund-quantity-chart",labels,[
+      {name:"Net reported quantity change",color:"#3978d7",values:data.map(x=>Number(x.net_quantity_change||0))}
+    ],{height:280,valueFormat:v=>fmt(v,0)});
+    $("#stock-fund-activity-note").textContent="Latest fund report: "+dateLabel(latest.report_month)+" · "+(latest.review_rows||0)+" rows flagged for review. Increase and reduce counts are fund counts.";
+    $("#stock-fund-quantity-note").textContent="Latest month net quantity change: "+fmt(latest.net_quantity_change,0)+" shares. Quantity change is not the same as cash invested.";
+    $("#stock-fund-change-note").textContent="Latest report month "+dateLabel(latest.report_month)+". Change in reported value can reflect price movement as well as quantity changes.";
+  }
+
   async function loadStockPortfolios(security) {
     const from=getRangeCutoff(state.stockRange);
     const exposurePath="rpc/get_stock_fund_exposure?p_isin="+encodeURIComponent(security.isin)+(from?"&p_from="+encodeURIComponent(from):"");
-    const exposure=await getAll(exposurePath);
-    if(!exposure.length){
+    const changePath="rpc/get_stock_fund_change_history?p_isin="+encodeURIComponent(security.isin)+(from?"&p_from="+encodeURIComponent(from):"");
+    const [exposure,changeHistory,latestChanges]=await Promise.all([
+      getAll(exposurePath),getAll(changePath),
+      getAll("rpc/get_stock_fund_latest_changes?p_isin="+encodeURIComponent(security.isin))
+    ]);
+    if(exposure.length){
+      const dates=exposure.map(x=>x.report_month).sort();
+      const byDate=new Map(exposure.map(x=>[x.report_month,x]));
+      drawGroupedBarChart("stock-fund-chart",dates.map(dateLabel),[
+        {name:"Combined value across tracked funds",color:"#3978d7",values:dates.map(d=>Number(byDate.get(d).market_value_inr||0)/1e7)}
+      ],{height:280,valueFormat:v=>"₹"+Number(v).toFixed(0)+" Cr"});
+      const latestDate=dates[dates.length-1],latestAgg=byDate.get(latestDate);
+      $("#stock-fund-count").textContent=(latestAgg.fund_count||0)+" funds";
+      $("#stock-fund-note").textContent="Latest portfolio month "+dateLabel(latestDate)+" · "+(latestAgg.fund_count||0)+" Top 100 funds · range "+dateLabel(dates[0])+" to "+dateLabel(latestDate);
+      const holders=await getAll("rpc/get_stock_fund_latest_holders?p_isin="+encodeURIComponent(security.isin));
+      const holderBody=$("#stock-funds-body");holderBody.replaceChildren();
+      holders.slice(0,30).forEach(h=>appendRow(holderBody,[h.scheme_name||"Tracked mutual fund",pct(h.portfolio_weight_pct),moneyCr(h.market_value_inr)]));
+      if(!holders.length)emptyRow(holderBody,3,"No current Top 100 funds reported this stock in the latest portfolio month.");
+    }else{
       drawGroupedBarChart("stock-fund-chart",[],[],{});
       emptyRow($("#stock-funds-body"),3,"No current Top 100 mutual-fund portfolio rows found for this stock.");
       $("#stock-fund-count").textContent="0 funds";
       $("#stock-fund-note").textContent="No matched monthly holdings in the selected range.";
-      return;
     }
-    const dates=exposure.map(x=>x.report_month).sort();
-    const byDate=new Map(exposure.map(x=>[x.report_month,x]));
-    drawGroupedBarChart("stock-fund-chart",dates.map(dateLabel),[
-      {name:"Combined value across tracked funds",color:"#3978d7",values:dates.map(d=>Number(byDate.get(d).market_value_inr||0)/1e7)}
-    ],{height:280,valueFormat:v=>"₹"+Number(v).toFixed(0)+" Cr"});
-    const latestDate=dates[dates.length-1],latestAgg=byDate.get(latestDate);
-    $("#stock-fund-count").textContent=(latestAgg.fund_count||0)+" funds";
-    $("#stock-fund-note").textContent="Latest portfolio month "+dateLabel(latestDate)+" · "+(latestAgg.fund_count||0)+" Top 100 funds · earlier range "+dateLabel(dates[0])+" to "+dateLabel(latestDate);
-
-    const holders=await getAll("rpc/get_stock_fund_latest_holders?p_isin="+encodeURIComponent(security.isin));
-    const body=$("#stock-funds-body");body.replaceChildren();
-    holders.slice(0,30).forEach(h=>appendRow(body,[
-      h.scheme_name||"Tracked mutual fund",
-      pct(h.portfolio_weight_pct),
-      moneyCr(h.market_value_inr)
-    ]));
-    if(!holders.length)emptyRow(body,3,"No current Top 100 funds reported this stock in the latest portfolio month.");
+    renderStockFundChangeHistory(changeHistory);
+    state.stockFundChanges=(latestChanges||[]).filter(x=>x.change_type!=="UNCHANGED");
+    renderStockFundChangeTable();
   }
 
   async function runStockComparison() {
@@ -602,6 +655,17 @@
         state.topFunds=funds;state.allTopFunds=funds;
         if(isFunds){renderFunds(funds);renderFundDirectory();}
       }
+      if(isFunds){
+        const requestedScheme=new URLSearchParams(window.location.search).get("scheme");
+        if(requestedScheme){
+          let requestedFund=funds.find(f=>f.scheme_code===requestedScheme);
+          if(!requestedFund){
+            const matches=await getJson("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&scheme_code=eq."+encodeURIComponent(requestedScheme)+"&limit=1");
+            requestedFund=matches[0]||null;
+          }
+          if(requestedFund){$("#fund-search").value=requestedFund.scheme_name;await loadFundDetail(requestedFund);}
+        }
+      }
       if(needNavs){
         state.navRows=navs.map(n=>({...n,scheme_name:n.scheme_name||n.scheme_code})).sort((a,b)=>a.scheme_name.localeCompare(b.scheme_name));
         state.navFiltered=state.navRows.slice();state.navPage=0;renderNav();
@@ -735,6 +799,17 @@
     downloadCsv((state.selectedFund?.scheme_code||"fund")+"_portfolio_changes.csv",rows);
   });
 
+  $("#stock-fund-change-filter")?.addEventListener("change",renderStockFundChangeTable);
+  $("#stock-fund-change-body")?.addEventListener("click",e=>{
+    const tr=e.target.closest("tr[data-scheme-code]");
+    if(tr?.dataset.schemeCode)window.location.href="/funds/?scheme="+encodeURIComponent(tr.dataset.schemeCode);
+  });
+  $("#stock-fund-changes-export")?.addEventListener("click",()=>{
+    if(!state.stockFundChanges.length)return;
+    const rows=[["Report month","Scheme code","Mutual fund","AMC","Change type","Previous quantity","Current quantity","Quantity change","Quantity change %","Previous value INR","Current value INR","Change in reported value INR","Review required"]];
+    state.stockFundChanges.forEach(x=>rows.push([x.report_month,x.scheme_code,x.scheme_name,x.amc_name,x.change_type,x.previous_quantity,x.current_quantity,x.quantity_change,x.quantity_change_pct,x.previous_value_inr,x.current_value_inr,x.value_change_inr,x.corporate_action_review]));
+    downloadCsv((state.selectedStock?.nse_symbol||state.selectedStock?.isin||"stock")+"_monthly_fund_changes.csv",rows);
+  });
   $("#compare-stocks-button")?.addEventListener("click",()=>runStockComparison().catch(err=>{
     console.error(err);$("#compare-period").textContent="Comparison could not load";emptyRow($("#stock-compare-body"),8,"Comparison failed: "+err.message);
   }));
