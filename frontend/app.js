@@ -799,6 +799,67 @@
       state.securities.find(s=>(s.security_name||"").toLowerCase()===q||(s.issuer_name||"").toLowerCase()===q)||
       state.securities.find(s=>(s.security_name||"").toLowerCase().includes(q)||(s.nse_symbol||"").toLowerCase().includes(q)||(s.issuer_name||"").toLowerCase().includes(q));
   }
+  function renderDataHealth(rows) {
+    const body=$("#data-health-body");if(!body)return;
+    const data=(rows||[]).slice().sort((a,b)=>Number(a.sort_order)-Number(b.sort_order));
+    if(!data.length){
+      emptyRow(body,8,"Live data-health summary is not available. Check the data-health database function and public access.");
+      $("#data-health-refresh").textContent="Coverage unavailable";
+      return;
+    }
+    const byName=new Map(data.map(x=>[x.dataset,x]));
+    const snapshots=byName.get("Mutual-fund portfolio snapshots");
+    const changes=byName.get("Monthly fund holding changes");
+    const ownership=byName.get("Stock-level FII / DII ownership");
+    const ratio=(value)=>String(value||"").match(/(\d+\s*\/\s*\d+)/)?.[1]?.replace(/\s/g,"")||"—";
+    $("#health-feed-count").textContent=String(data.length);
+    $("#health-holdings-coverage").textContent=ratio(snapshots?.coverage_text);
+    $("#health-changes-coverage").textContent=ratio(changes?.coverage_text);
+    $("#health-issuer-coverage").textContent=ratio(ownership?.coverage_text);
+    $("#data-health-period-count").textContent=data.length+" datasets";
+    const stamps=data.map(x=>x.last_updated).filter(Boolean).map(x=>new Date(x).getTime()).filter(Number.isFinite);
+    const newest=stamps.length?new Date(Math.max(...stamps)):null;
+    $("#data-health-refresh").textContent=newest
+      ?"Latest import · "+newest.toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})
+      :"Import time unavailable";
+    body.replaceChildren();
+    const statusFor=x=>{
+      const value=x.coverage_text||"";
+      if(value.startsWith("100/100"))return ["Complete","health-good"];
+      if(value.startsWith("99/100"))return ["1 fund gap","health-warning"];
+      if(/\d+\s*\/\s*\d+\s*mapped/.test(value))return ["Partial universe","health-warning"];
+      return ["Loaded","health-loaded"];
+    };
+    data.forEach(x=>{
+      const tr=document.createElement("tr");
+      const add=(value,cls)=>{
+        const td=document.createElement("td");if(cls)td.className=cls;
+        td.textContent=value==null?"—":String(value);tr.append(td);return td;
+      };
+      add(x.dataset,"health-dataset");
+      add(x.frequency);
+      add(x.latest_period?dateLabel(x.latest_period):"—");
+      add(fmt(x.record_count,0)+" rows · "+fmt(x.entity_count,0)+" entities");
+      add(x.coverage_text||"—","health-coverage");
+      const [label,cls]=statusFor(x);
+      const status=add("");
+      status.className="health-status-cell";
+      const badge=document.createElement("span");badge.className="health-status "+cls;badge.textContent=label;
+      status.append(badge);
+      const updated=x.last_updated?new Date(x.last_updated):null;
+      add(updated&&!Number.isNaN(updated.getTime())
+        ?updated.toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})
+        :"—","health-updated");
+      const source=add("");
+      if(x.source_url){
+        const link=document.createElement("a");link.href=x.source_url;link.target="_blank";link.rel="noopener noreferrer";
+        link.textContent="Open source ↗";source.append(link);
+      }
+      tr.title=x.detail||"";
+      body.append(tr);
+    });
+  }
+
   async function start() {
     if(!config.supabaseUrl||!config.supabasePublishableKey){setStatus("error","Configuration missing");return;}
     const page=document.body?.dataset?.page||"home";
@@ -813,11 +874,12 @@
     const needFlows=isHome||isFlows;
     const needPortfolio=isHome||isPortfolios;
     const needAum=isAum;
+    const needDataHealth=isMethodology;
     try{
       setStatus("", "Connecting");
       const [
         navs,funds,securities,ownership,changes,flows,
-        latestPortfolio,latestChange,holdingPeriods,changePeriods,aumTrend,aumAmc,aumCoverage,monthlyAum
+        latestPortfolio,latestChange,holdingPeriods,changePeriods,aumTrend,aumAmc,aumCoverage,monthlyAum,dataHealth
       ]=await Promise.all([
         needNavs?getAll("scheme_nav_latest?select=scheme_code,scheme_name,nav_date,nav,plan,option&order=scheme_name.asc"):Promise.resolve([]),
         needFunds?getAll("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"):Promise.resolve([]),
@@ -832,7 +894,8 @@
         needAum?getJson("rpc/get_current_top100_aum_trend"):Promise.resolve([]),
         needAum?getJson("rpc/get_current_top100_aum_by_amc"):Promise.resolve([]),
         (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([]),
-        needAum?getAll("amfi_monthly_category_aum?select=report_month,row_type,section_name,group_name,scheme_count,folio_count,funds_mobilized_inr_cr,redemptions_inr_cr,net_flows_inr_cr,net_aum_inr_cr,monthly_aaum_inr_cr&order=report_month.asc,section_name.asc,group_name.asc").catch(()=>[]):Promise.resolve([])
+        needAum?getAll("amfi_monthly_category_aum?select=report_month,row_type,section_name,group_name,scheme_count,folio_count,funds_mobilized_inr_cr,redemptions_inr_cr,net_flows_inr_cr,net_aum_inr_cr,monthly_aaum_inr_cr&order=report_month.asc,section_name.asc,group_name.asc").catch(()=>[]):Promise.resolve([]),
+        needDataHealth?getAll("rpc/get_data_health_summary").catch(()=>[]):Promise.resolve([])
       ]);
 
       if(needSecurities){
@@ -924,7 +987,8 @@
         $("#coverage-summary").textContent="Current coverage: "+ownership.length+" issuers in the latest stock-level ownership disclosure, "+funds.length+" ranked funds, and monthly fund portfolio disclosures. See each data section for its own reporting date and source.";
       }
       if(isMethodology){
-        $("#coverage-summary").textContent="Data frequency guide: NAV is daily; mutual-fund portfolios and fund holding changes are monthly; AMFI industry/category AUM and net flows are monthly; scheme-level Average AUM is quarterly; stock-level FII/DII/MF shareholding patterns are disclosed quarterly; daily exchange FII/DII flows are market-wide, not stock-specific. Monthly category AUM is not individual-fund AUM.";
+        $("#coverage-summary").textContent="NAV is daily; mutual-fund portfolios and fund holding changes are monthly; AMFI industry/category AUM and net flows are monthly; scheme-level Average AUM and stock-level FII/DII/MF shareholding patterns are quarterly. Daily exchange FII/DII flows are market-wide, not stock-specific. Monthly category AUM is not individual-fund AUM.";
+        renderDataHealth(dataHealth);
       }
       if(isStocks){
         const params=new URLSearchParams(window.location.search);

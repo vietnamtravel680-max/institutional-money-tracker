@@ -295,6 +295,16 @@ try {
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
   if(!flowAxisLabels.some(x=>/\d{2}\s+[A-Za-z]{3}\s+'\d{2}/.test(x))) throw new Error("Daily FII/DII chart x-axis is not displaying day-month-year ticks. Labels: "+JSON.stringify(flowAxisLabels));
   const methodologyRoute=await openRoute("/methodology/","methodology","#methodology");
+  await page.waitForFunction(()=>document.querySelectorAll("#data-health-body tr").length===9,undefined,{timeout:90000});
+  const healthMetrics=await page.evaluate(()=>({
+    feeds:document.querySelectorAll("#data-health-body tr").length,
+    holdings:document.querySelector("#health-holdings-coverage")?.textContent?.trim(),
+    changes:document.querySelector("#health-changes-coverage")?.textContent?.trim(),
+    stockCoverage:document.querySelector("#health-issuer-coverage")?.textContent?.trim(),
+    sourceLinks:document.querySelectorAll("#data-health-body a").length
+  }));
+  if(healthMetrics.feeds!==9 || healthMetrics.holdings!=="100/100" || healthMetrics.changes!=="99/100" || healthMetrics.sourceLinks<8) throw new Error("Live data-health panel did not reflect current coverage: "+JSON.stringify(healthMetrics));
+
 
   // Mobile navigation.
   await page.setViewportSize({width:390,height:844});
@@ -329,6 +339,7 @@ try {
   console.log("AMFI_MONTHLY_CSV",monthlyCsv.suggestedFilename());
   console.log("FLOW_AXIS_LABELS",JSON.stringify(flowAxisLabels));
   console.log("FLOWS_LINES",flowLines);
+  console.log("DATA_HEALTH_METRICS",JSON.stringify(healthMetrics));
   console.log("ROUTES",JSON.stringify([home,stockRoute,fundsRoute,screenRoute,portfolioRoute,aumRoute,flowsRoute,methodologyRoute]));
   console.log("PAGE_ERRORS",JSON.stringify(pageErrors));
   console.log("API_ERRORS",JSON.stringify(apiErrors));
