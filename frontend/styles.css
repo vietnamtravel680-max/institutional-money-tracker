@@ -160,3 +160,31 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
 .portfolio-month-control select{height:35px;min-width:190px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--ink);padding:0 9px;font:600 11px "DM Sans",sans-serif}
 .change-month-control{margin-left:auto}
 @media(max-width:760px){.change-month-control{margin:10px 0 0;justify-content:flex-start}.portfolio-month-control{align-items:flex-start;flex-direction:column}}
+
+/* Readability pass: slightly larger labels and descriptions across dense research pages. */
+.eyebrow{font-size:10px}
+.section-intro{font-size:13px;line-height:1.65}
+.section-aside{font-size:11px}
+.card-heading h3,.table-topline h3,.method-card h3,.explain-card h3,.coverage-card h3{font-size:16px}
+.card-heading p,.table-topline p{font-size:11px;line-height:1.5}
+.chart-unit{font-size:9px}
+.chart-legend{font-size:10px}
+svg .axis-text{font-size:11px}
+.chart-foot{font-size:10px;line-height:1.55;color:#68788e}
+th,td{font-size:11px;padding:12px 14px}
+th{font-size:10px;letter-spacing:.35px}
+.empty-cell{font-size:11px}
+.table-note,.section-footnote{font-size:10px;line-height:1.65}
+.record-count{font-size:10px}
+.insight-kicker{font-size:9px}
+.insight-strip small{font-size:9px}
+.insight-note{font-size:10px}
+.kpi small{font-size:10px}
+.screen-controls label,.portfolio-change-controls label,.monthly-aum-kpi span,.fund-change-kpi span{font-size:11px}
+@media(max-width:700px){
+  .section-intro{font-size:12px}
+  th,td{font-size:10px;padding:10px 11px}
+  th{font-size:9px}
+  .card-heading p,.table-topline p{font-size:10px}
+  .chart-foot,.table-note,.section-footnote{font-size:10px}
+}
