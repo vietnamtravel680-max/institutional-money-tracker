@@ -31,7 +31,11 @@ def fetch_csv(session, tag, name):
     return list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
 
 def latest_release(session):
-    r=session.get(UPSTREAM_API,headers=HEADERS,timeout=60); r.raise_for_status()
+    api_headers={**HEADERS}
+    github_token=os.getenv("GITHUB_TOKEN")
+    if github_token:
+        api_headers["Authorization"]=f"Bearer {github_token}"
+    r=session.get(UPSTREAM_API,headers=api_headers,timeout=60); r.raise_for_status()
     data=r.json(); tag=data["tag_name"]
     asset=next((a for a in data.get("assets",[]) if a["name"]=="portfolio.db.zst"),None)
     if not asset: raise RuntimeError("Upstream latest release has no portfolio.db.zst asset.")
@@ -175,7 +179,11 @@ def main():
                 if len(exact)==1:
                     candidates.extend(exact)
                 elif len(exact)>1:
-                    print("AMBIGUOUS_GLOBAL_NAME",fund["scheme_name"],len(exact))
+                    # Same display name can represent Regular and Direct plans.
+                    # Their holdings are the same portfolio; choose the candidate
+                    # with the richest and most recent source history.
+                    candidates.extend(exact)
+                    print("AMBIGUOUS_GLOBAL_NAME_RESOLVED_BY_HISTORY",fund["scheme_name"],len(exact))
             candidates=list(dict.fromkeys(candidates))
             if not candidates:
                 # Conservative fuzzy match only inside the same AMFI AMC where possible.
