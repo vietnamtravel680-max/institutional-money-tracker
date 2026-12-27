@@ -480,6 +480,10 @@
     const periodLabel=seriesRows.length+" monthly data points";
     $("#amfi-monthly-date").textContent=(isAll?"Industry total":"Selected category")+" · "+dateLabel(latestDate);
     const updateLabel=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+    updateLabel("#amfi-monthly-net-aum-label",isAll?"Total net AUM at month-end":"Selected category net AUM");
+    updateLabel("#amfi-monthly-aaum-label",isAll?"Average AUM for the month":"Selected category average AUM");
+    updateLabel("#amfi-monthly-net-flows-label",isAll?"Industry net inflow / outflow":"Selected category net flows");
+    updateLabel("#amfi-monthly-schemes-label",isAll?"Number of schemes":"Schemes in selected category");
     updateLabel("#amfi-monthly-net-aum",formatLakhCr(latest.net_aum_inr_cr));
     updateLabel("#amfi-monthly-aaum",formatLakhCr(latest.monthly_aaum_inr_cr));
     updateLabel("#amfi-monthly-net-flows",signed(latest.net_flows_inr_cr));

@@ -229,6 +229,25 @@ try {
      !/36 monthly reports/.test(aumMetrics.monthlyNote||"") || !aumMetrics.monthlyNetAum || aumMetrics.monthlyNetAum==="—") {
     throw new Error("Monthly AMFI category AUM / flows history did not load correctly: "+JSON.stringify(aumMetrics));
   }
+  const categorySelect=page.locator("#amfi-monthly-category-filter");
+  const categoryOptions=await categorySelect.locator("option").count();
+  if(categoryOptions<6)throw new Error("Monthly AUM category selector did not populate.");
+  const eqCategory=page.locator("#amfi-monthly-category-filter option").filter({hasText:"Growth/Equity Oriented Schemes"}).first();
+  const eqCategoryValue=await eqCategory.getAttribute("value");
+  if(!eqCategoryValue)throw new Error("Equity category option is missing.");
+  await categorySelect.selectOption(eqCategoryValue);
+  await page.waitForFunction(()=>/Growth\/Equity Oriented Schemes/.test(document.querySelector("#amfi-monthly-aum-note")?.textContent||""));
+  const categoryAum=await page.locator("#amfi-monthly-net-aum").textContent();
+  const categoryRows=await page.locator("#amfi-monthly-category-body tr[data-category-key]").count();
+  if(!categoryAum || categoryRows<4)throw new Error("Monthly category drilldown did not update.");
+  await page.locator("#amfi-monthly-category-body tr[data-category-key]").first().click();
+  await page.waitForFunction(()=>document.querySelector("#amfi-monthly-category-filter")?.value!=="__ALL__");
+  const monthlyCsvPromise=page.waitForEvent("download");
+  await page.locator("#amfi-monthly-export").click();
+  const monthlyCsv=await monthlyCsvPromise;
+  if(!monthlyCsv.suggestedFilename().endsWith(".csv"))throw new Error("Monthly category AUM CSV export failed.");
+  await categorySelect.selectOption("__ALL__");
+
   const flowsRoute=await openRoute("/flows/","flows","#flows");
   const flowLines=await page.locator("#flows-chart path.series-line").count();
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
@@ -244,7 +263,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-5");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-6");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
@@ -259,6 +278,9 @@ try {
   console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
   console.log("PORTFOLIO_ROWS",portfolioRows);
   console.log("AUM_METRICS",JSON.stringify(aumMetrics));
+  console.log("AMFI_CATEGORY_OPTIONS",categoryOptions);
+  console.log("AMFI_EQUITY_CATEGORY_AUM",categoryAum);
+  console.log("AMFI_MONTHLY_CSV",monthlyCsv.suggestedFilename());
   console.log("FLOW_AXIS_LABELS",JSON.stringify(flowAxisLabels));
   console.log("FLOWS_LINES",flowLines);
   console.log("ROUTES",JSON.stringify([home,stockRoute,fundsRoute,screenRoute,portfolioRoute,aumRoute,flowsRoute,methodologyRoute]));
