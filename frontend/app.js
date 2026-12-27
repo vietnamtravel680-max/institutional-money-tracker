@@ -712,7 +712,7 @@
     if(!filtered.length){
       emptyRow(body,5,"No stock changes match this filter for the latest monthly report.");
       drawGroupedBarChart("portfolio-consensus-chart",[],[],{});
-      $("#portfolio-changes-month").textContent="0 stocks";
+      $("#portfolio-changes-month").textContent=(state.portfolioChangeMonth?dateLabel(state.portfolioChangeMonth)+" · ":"")+"0 stocks";
       return;
     }
     filtered.slice(0,50).forEach(x=>{
@@ -738,8 +738,8 @@
     }),[
       {name:"Net change in reported market value",color:"#3978d7",values:chartRows.map(x=>Number(x.net_value_inr||0)/1e7)}
     ],{height:280,valueFormat:v=>(v>0?"+":"")+fmt(v,0)+" Cr"});
-    $("#portfolio-changes-month").textContent=filtered.length+" stocks";
-    const date=rows[0]?.report_month;
+    $("#portfolio-changes-month").textContent=(state.portfolioChangeMonth?dateLabel(state.portfolioChangeMonth)+" · ":"")+filtered.length+" stocks";
+    const date=state.portfolioChangeMonth;
     $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown. Each fund is counted once per stock/ISIN after duplicate filing lines are combined. Net reported value changes include stock-price movements; review flags identify positions requiring corporate-action checks.";
   }
 
