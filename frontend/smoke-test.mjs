@@ -209,15 +209,30 @@ try {
   const portfolioRoute=await openRoute("/portfolios/","portfolios","#portfolio");
   const portfolioRows=await page.locator("#holdings-body tr").count();
   const aumRoute=await openRoute("/aum/","aum","#aum-intelligence");
-  await page.waitForFunction(()=>document.querySelectorAll("#top100-aum-chart path.series-line").length>0,{},{timeout:90000});
+  await page.waitForFunction(()=>document.querySelectorAll("#top100-aum-chart path.series-line").length>0 &&
+    document.querySelectorAll("#amfi-monthly-aum-chart path.series-line").length===2 &&
+    document.querySelectorAll("#amfi-monthly-flows-chart rect.bar-mark").length>=12,
+    undefined,{timeout:90000});
   const aumMetrics=await page.evaluate(()=>({
     latest:document.querySelector("#aum-total-latest")?.textContent?.trim(),
     growth:document.querySelector("#aum-growth-three-year")?.textContent?.trim(),
     amcRows:document.querySelectorAll("#aum-amc-body tr").length,
-    trendLines:document.querySelectorAll("#top100-aum-chart path.series-line").length
+    quarterlyLines:document.querySelectorAll("#top100-aum-chart path.series-line").length,
+    monthlyAumLines:document.querySelectorAll("#amfi-monthly-aum-chart path.series-line").length,
+    monthlyAumDots:document.querySelectorAll("#amfi-monthly-aum-chart circle.series-dot").length,
+    monthlyFlowBars:document.querySelectorAll("#amfi-monthly-flows-chart rect.bar-mark").length,
+    monthlyCategoryRows:document.querySelectorAll("#amfi-monthly-category-body tr").length,
+    monthlyNote:document.querySelector("#amfi-monthly-aum-note")?.textContent?.trim()||null,
+    monthlyNetAum:document.querySelector("#amfi-monthly-net-aum")?.textContent?.trim()||null
   }));
+  if(aumMetrics.monthlyAumDots<50 || aumMetrics.monthlyFlowBars<12 || aumMetrics.monthlyCategoryRows<4 ||
+     !/36 monthly reports/.test(aumMetrics.monthlyNote||"") || !aumMetrics.monthlyNetAum || aumMetrics.monthlyNetAum==="—") {
+    throw new Error("Monthly AMFI category AUM / flows history did not load correctly: "+JSON.stringify(aumMetrics));
+  }
   const flowsRoute=await openRoute("/flows/","flows","#flows");
   const flowLines=await page.locator("#flows-chart path.series-line").count();
+  const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
+  if(!flowAxisLabels.some(x=>/\\d{2}\\s+[A-Za-z]{3}\\s+'\\d{2}/.test(x))) throw new Error("Daily FII/DII chart x-axis is not displaying day-month-year ticks.");
   const methodologyRoute=await openRoute("/methodology/","methodology","#methodology");
 
   // Mobile navigation.
@@ -229,7 +244,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-3");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-4");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
@@ -244,6 +259,7 @@ try {
   console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
   console.log("PORTFOLIO_ROWS",portfolioRows);
   console.log("AUM_METRICS",JSON.stringify(aumMetrics));
+  console.log("FLOW_AXIS_LABELS",JSON.stringify(flowAxisLabels));
   console.log("FLOWS_LINES",flowLines);
   console.log("ROUTES",JSON.stringify([home,stockRoute,fundsRoute,screenRoute,portfolioRoute,aumRoute,flowsRoute,methodologyRoute]));
   console.log("PAGE_ERRORS",JSON.stringify(pageErrors));
