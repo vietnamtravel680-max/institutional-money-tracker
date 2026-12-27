@@ -69,6 +69,17 @@
     if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,1);return d.toLocaleDateString("en-IN",{month:"short"})+" '"+iso[1].slice(-2);}
     return value;
   }
+  function axisDayLabel(label) {
+    const value=String(label||"");
+    const iso=value.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if(iso){const d=new Date(Number(iso[1]),Number(iso[2])-1,Number(iso[3]));return d.toLocaleDateString("en-IN",{day:"2-digit",month:"short"})+" '"+iso[1].slice(-2);}
+    const match=value.match(/(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+    if(match)return match[1].padStart(2,"0")+" "+match[2]+" '"+match[3].slice(-2);
+    return value;
+  }
+  function axisTickLabel(label,mode) {
+    return mode==="day"?axisDayLabel(label):axisMonthLabel(label);
+  }
   function axisMarks(labels) {
     if(labels.length<=12)return labels.map((_,i)=>i);
     const tickCount=12;
@@ -95,7 +106,7 @@
       const x=groupStart+j*barW+(available-seriesCount*barW)/2;
       const y=yAt(v),rectY=Math.min(y,zero),height=Math.max(1,Math.abs(zero-y));
       const bar=svgEl("rect",{x,y:rectY,width:barW*.88,height,rx:Math.min(3,barW/4),fill:s.color,class:"bar-mark"});
-      bar.append(svgEl("title",{},axisMonthLabel(label)+" · "+s.name+": "+(options.valueFormat?options.valueFormat(v):fmt(v,2))));
+      bar.append(svgEl("title",{},axisTickLabel(label,options.axisMode)+" · "+s.name+": "+(options.valueFormat?options.valueFormat(v):fmt(v,2))));
       svg.append(bar);
     }));
     axisMarks(labels).forEach(i=>svg.append(svgEl("text",{x:L+i*groupW+groupW/2,y:H-13,"text-anchor":"middle",class:"axis-text"},axisMonthLabel(labels[i]))));
@@ -117,7 +128,7 @@
     }
     if(min<0&&max>0)svg.append(svgEl("line",{x1:L,x2:W-R,y1:yAt(0),y2:yAt(0),class:"chart-zero"}));
     const marks=axisMarks(labels);
-    for(const i of marks)svg.append(svgEl("text",{x:xAt(i),y:H-12,"text-anchor":i===0?"start":i===labels.length-1?"end":"middle",class:"axis-text"},axisMonthLabel(labels[i])));
+    for(const i of marks)svg.append(svgEl("text",{x:xAt(i),y:H-12,"text-anchor":i===0?"start":i===labels.length-1?"end":"middle",class:"axis-text"},axisTickLabel(labels[i],options.axisMode)));
     series.forEach(s=>{
       let d="", segment=false;
       s.values.forEach((v,i)=>{
@@ -432,6 +443,49 @@
   }
 
 
+  function renderMonthlyCategoryAum(rows) {
+    const body=$("#amfi-monthly-category-body");if(!body)return;
+    const totals=(rows||[]).filter(x=>x.row_type==="ALL_TOTAL").slice().sort((a,b)=>a.report_month.localeCompare(b.report_month));
+    const groups=(rows||[]).filter(x=>x.row_type==="GROUP");
+    if(!totals.length){
+      $("#amfi-monthly-date").textContent="Monthly report not loaded";
+      ["amfi-monthly-net-aum","amfi-monthly-aaum","amfi-monthly-net-flows","amfi-monthly-schemes"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
+      drawLineChart("amfi-monthly-aum-chart",[],[],{});
+      drawGroupedBarChart("amfi-monthly-flows-chart",[],[],{});
+      emptyRow(body,5,"No official monthly category AUM report has been imported yet. The scheme-level chart above remains quarterly.");
+      return;
+    }
+    const latest=totals[totals.length-1];
+    const formatLakhCr=v=>"₹"+(Number(v||0)/100000).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+" lakh Cr";
+    const signed=v=>(Number(v)>0?"+":"")+fmt(v,0)+" Cr";
+    $("#amfi-monthly-date").textContent="AMFI report: "+dateLabel(latest.report_month);
+    $("#amfi-monthly-net-aum").textContent=formatLakhCr(latest.net_aum_inr_cr);
+    $("#amfi-monthly-aaum").textContent=formatLakhCr(latest.monthly_aaum_inr_cr);
+    $("#amfi-monthly-net-flows").textContent=signed(latest.net_flows_inr_cr);
+    $("#amfi-monthly-schemes").textContent=fmt(latest.scheme_count,0);
+    const labels=totals.map(x=>dateLabel(x.report_month));
+    drawLineChart("amfi-monthly-aum-chart",labels,[
+      {name:"Net AUM at month end",color:"#3978d7",values:totals.map(x=>Number(x.net_aum_inr_cr||0))},
+      {name:"Monthly average AUM",color:"#159b82",values:totals.map(x=>Number(x.monthly_aaum_inr_cr||0))}
+    ],{height:300,valueFormat:v=>"₹"+(Number(v)/100000).toFixed(2)+"L Cr"});
+    drawGroupedBarChart("amfi-monthly-flows-chart",labels,[
+      {name:"Net monthly flows",color:"#3978d7",values:totals.map(x=>Number(x.net_flows_inr_cr||0))}
+    ],{height:300,valueFormat:v=>fmt(v,0)+" Cr"});
+    const latestGroups=groups.filter(x=>x.report_month===latest.report_month).slice().sort((a,b)=>Number(b.net_aum_inr_cr||0)-Number(a.net_aum_inr_cr||0));
+    body.replaceChildren();
+    latestGroups.forEach(x=>appendRow(body,[
+      x.group_name+" · "+x.section_name,
+      fmt(x.scheme_count,0),
+      fmt(x.net_aum_inr_cr,0),
+      fmt(x.monthly_aaum_inr_cr,0),
+      (Number(x.net_flows_inr_cr)>0?"+":"")+fmt(x.net_flows_inr_cr,0)
+    ]));
+    if(!latestGroups.length)emptyRow(body,5,"No category breakdown for the latest monthly report.");
+    $("#amfi-monthly-category-count").textContent=latestGroups.length+" categories";
+    $("#amfi-monthly-aum-note").textContent=totals.length+" monthly reports · "+dateLabel(totals[0].report_month)+" to "+dateLabel(latest.report_month)+". Values are aggregate industry/category data, not per-fund AUM.";
+    $("#amfi-monthly-flows-note").textContent="Latest net flows: "+signed(latest.net_flows_inr_cr)+" · mobilised "+fmt(latest.funds_mobilized_inr_cr,0)+" Cr less redemptions "+fmt(latest.redemptions_inr_cr,0)+" Cr.";
+  }
+
   function renderAumIntelligence(trend, amcs) {
     const rows=(trend||[]).slice().sort((a,b)=>a.report_period.localeCompare(b.report_period));
     const body=$("#aum-amc-body"); if(!body)return;
@@ -588,7 +642,7 @@
     const dates=[...new Set(hist.map(x=>x.flow_date))].sort();
     const byDate=new Map();hist.forEach(x=>{if(!byDate.has(x.flow_date))byDate.set(x.flow_date,{});byDate.get(x.flow_date)[x.investor_type]=Number(x.net_value_inr_cr);});
     const cut=getRangeCutoff(state.flowRange),visible=dates.filter(d=>!cut||d>=cut);
-    drawLineChart("flows-chart",visible,[{name:"FII / FPI",color:"#3978d7",values:visible.map(d=>byDate.get(d)?.FII??null)},{name:"DII",color:"#159b82",values:visible.map(d=>byDate.get(d)?.DII??null)}],{width:1200,height:340,valueFormat:v=>fmt(v,0)});
+    drawLineChart("flows-chart",visible,[{name:"FII / FPI",color:"#3978d7",values:visible.map(d=>byDate.get(d)?.FII??null)},{name:"DII",color:"#159b82",values:visible.map(d=>byDate.get(d)?.DII??null)}],{width:1200,height:340,valueFormat:v=>fmt(v,0),axisMode:"day"});
     $("#flows-period").textContent=visible.length+" exchange sessions · "+(visible[0]?dateLabel(visible[0])+" to "+dateLabel(visible[visible.length-1]):"no historical sessions")+" · market-wide, not stock-specific.";
     const combined=rows.filter(x=>x.market_segment==="NSE+BSE+MSEI"),latestDate=combined.map(x=>x.flow_date).sort().slice(-1)[0];
     const latest=combined.filter(x=>x.flow_date===latestDate);
@@ -630,7 +684,7 @@
       setStatus("", "Connecting");
       const [
         navs,funds,securities,ownership,changes,flows,
-        latestPortfolio,latestChange,aumTrend,aumAmc,aumCoverage
+        latestPortfolio,latestChange,aumTrend,aumAmc,aumCoverage,monthlyAum
       ]=await Promise.all([
         needNavs?getAll("scheme_nav_latest?select=scheme_code,scheme_name,nav_date,nav,plan,option&order=scheme_name.asc"):Promise.resolve([]),
         needFunds?getAll("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"):Promise.resolve([]),
@@ -642,7 +696,8 @@
         needPortfolio?getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
         needAum?getJson("rpc/get_current_top100_aum_trend"):Promise.resolve([]),
         needAum?getJson("rpc/get_current_top100_aum_by_amc"):Promise.resolve([]),
-        (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([])
+        (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([]),
+        needAum?getAll("amfi_monthly_category_aum?select=report_month,row_type,section_name,group_name,scheme_count,folio_count,funds_mobilized_inr_cr,redemptions_inr_cr,net_flows_inr_cr,net_aum_inr_cr,monthly_aaum_inr_cr&order=report_month.asc,section_name.asc,group_name.asc").catch(()=>[]):Promise.resolve([])
       ]);
 
       if(needSecurities){
@@ -674,7 +729,7 @@
         state.navFiltered=state.navRows.slice();state.navPage=0;renderNav();
       }
       if(needFlows)renderFlows(flows);
-      if(needAum)renderAumIntelligence(aumTrend,aumAmc);
+      if(needAum){renderAumIntelligence(aumTrend,aumAmc);renderMonthlyCategoryAum(monthlyAum);}
 
       if(needPortfolio){
         if(latestPortfolio.length){

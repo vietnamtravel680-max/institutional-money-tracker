@@ -125,3 +125,17 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
 @media(max-width:1100px){.fund-change-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.fund-change-charts{grid-template-columns:1fr}.fund-change-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.stock-fund-change-table .table-topline{align-items:flex-start;flex-direction:column}.stock-fund-change-table .table-actions{width:100%;justify-content:flex-start}}
 @media(max-width:480px){.fund-change-kpis{gap:7px}.fund-change-kpi{padding:11px}.fund-change-kpi span{font-size:9px}.fund-change-kpi strong{font-size:17px}}
+
+.monthly-aum-section{margin:20px 0 24px;padding:18px;background:#f8fafc;border:1px solid var(--line);border-radius:15px}
+.monthly-aum-section>.section-heading{margin-bottom:13px}
+.monthly-aum-section .section-heading h3{font:800 clamp(20px,2.2vw,25px) Manrope,sans-serif;color:var(--ink);margin:0 0 6px}
+.monthly-aum-section .section-intro{max-width:900px}
+.monthly-aum-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:13px 0}
+.monthly-aum-kpi{background:#fff;border:1px solid var(--line);border-radius:11px;padding:13px 15px;box-shadow:var(--shadow);min-width:0}
+.monthly-aum-kpi span{display:block;font-size:10px;font-weight:800;color:var(--muted);margin-bottom:6px}
+.monthly-aum-kpi strong{display:block;color:var(--ink);font:800 clamp(16px,1.8vw,22px) Manrope,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.monthly-aum-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.monthly-aum-charts .chart-card{min-width:0}
+.monthly-aum-table{margin-top:14px}
+@media(max-width:900px){.monthly-aum-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.monthly-aum-charts{grid-template-columns:1fr}}
+@media(max-width:520px){.monthly-aum-section{padding:12px}.monthly-aum-kpi{padding:11px}.monthly-aum-kpi span{font-size:9px}.monthly-aum-kpi strong{font-size:16px}}
