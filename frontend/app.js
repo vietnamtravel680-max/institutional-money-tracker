@@ -671,7 +671,7 @@
     ]);
     state.portfolioHoldingMonth=reportMonth;
     renderPortfolioRows(holdingRows,"holdings");
-    $("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
+    if($("#portfolio-date"))$("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
     if(isHome){
       $("#kpi-coverage").textContent=String(coverageRows[0]?.fund_count??"—")+"/"+(fundCount||100);
       $("#kpi-coverage-note").textContent="Funds reporting for "+dateLabel(reportMonth);
@@ -977,7 +977,7 @@
   $("#portfolio-holdings-month")?.addEventListener("change",async()=>{
     const month=$("#portfolio-holdings-month").value;
     try{await loadPortfolioHoldingsMonth(month,false,state.allTopFunds.length||100);}
-    catch(err){console.error(err);renderPortfolioRows([],"holdings");$("#portfolio-date").textContent="Could not load selected month";}
+    catch(err){console.error(err);renderPortfolioRows([],"holdings");if($("#portfolio-date"))$("#portfolio-date").textContent="Could not load selected month";}
   });
   $("#portfolio-changes-month-select")?.addEventListener("change",async()=>{
     const month=$("#portfolio-changes-month-select").value;
