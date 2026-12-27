@@ -54,6 +54,17 @@ def main():
             selected=[d for d in eligible if any(t in norm(d.scheme+" "+d.filename) for t in tokens)]
         elif slug=="hsbc":
             disclosures=list(mod.list_disclosures(sess))
+            # HSBC's official information library also publishes a consolidated
+            # monthly Fund Dashboard workbook. Its October 2026 file covers all
+            # scheme sheets and fills the one month absent from the adapter's
+            # per-scheme portfolio links for HSBC Large & Mid Cap.
+            disclosures.append(Disclosure(
+                amc=slug,
+                period="2026-10",
+                url="https://www.assetmanagement.hsbc.co.in/-/media/Files/attachments/india/mutual-funds/fund-dashboard/fund-dashboard-october-2026.xlsx",
+                filename="fund-dashboard-october-2026.xlsx",
+                scheme="",
+            ))
             eligible=[d for d in disclosures if SINCE[slug] <= d.period <= UNTIL]
             # Include monthly consolidated files and scheme-specific files for target funds.
             selected=[d for d in eligible if not d.scheme or any(t in norm(d.scheme+" "+d.filename) for t in tokens)]
