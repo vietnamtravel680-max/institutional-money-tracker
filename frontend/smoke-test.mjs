@@ -226,7 +226,7 @@ try {
     monthlyNetAum:document.querySelector("#amfi-monthly-net-aum")?.textContent?.trim()||null
   }));
   if(aumMetrics.monthlyAumDots<50 || aumMetrics.monthlyFlowBars<12 || aumMetrics.monthlyCategoryRows<4 ||
-     !/36 monthly reports/.test(aumMetrics.monthlyNote||"") || !aumMetrics.monthlyNetAum || aumMetrics.monthlyNetAum==="—") {
+     !/36 monthly (reports|data points)/.test(aumMetrics.monthlyNote||"") || !aumMetrics.monthlyNetAum || aumMetrics.monthlyNetAum==="—") {
     throw new Error("Monthly AMFI category AUM / flows history did not load correctly: "+JSON.stringify(aumMetrics));
   }
   const categorySelect=page.locator("#amfi-monthly-category-filter");
@@ -263,7 +263,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-6");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-7");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
