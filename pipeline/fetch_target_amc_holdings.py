@@ -11,7 +11,7 @@ from portfolio.__main__ import dedupe, raw_path, download, save
 TARGETS={
  "360one": ["360oneflexicapfund","360onefocusedfund"],
  "bandhan": ["bandhanlargemidcapfund","bandhansmallcapfund"],
- "hsbc": ["hsbclargeandmidcapfund","hsbcmidcapfund"],
+ "hsbc": ["hsbclargemidcapfund","hsbcmidcapfund"],
 }
 SINCE={"360one":"2023-12","bandhan":"2023-12","hsbc":"2023-12"}
 UNTIL="2026-11"
