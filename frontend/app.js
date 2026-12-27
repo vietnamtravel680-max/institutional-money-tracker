@@ -831,7 +831,7 @@
         $("#coverage-summary").textContent="Current coverage: "+ownership.length+" issuers in the latest stock-level ownership disclosure, "+funds.length+" ranked funds, and monthly fund portfolio disclosures. See each data section for its own reporting date and source.";
       }
       if(isMethodology){
-        $("#coverage-summary").textContent="Stock-level FII/DII holdings are quarterly company disclosures. Mutual-fund portfolios and fund holdings are monthly. Daily market cash flows are aggregate exchange totals, not stock-specific trade records.";
+        $("#coverage-summary").textContent="Data frequency guide: NAV is daily; mutual-fund portfolios and fund holding changes are monthly; AMFI industry/category AUM and net flows are monthly; scheme-level Average AUM is quarterly; stock-level FII/DII/MF shareholding patterns are disclosed quarterly; daily exchange FII/DII flows are market-wide, not stock-specific. Monthly category AUM is not individual-fund AUM.";
       }
       if(isStocks){
         const params=new URLSearchParams(window.location.search);
