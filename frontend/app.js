@@ -895,7 +895,7 @@
         needAum?getJson("rpc/get_current_top100_aum_by_amc"):Promise.resolve([]),
         (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([]),
         needAum?getAll("amfi_monthly_category_aum?select=report_month,row_type,section_name,group_name,scheme_count,folio_count,funds_mobilized_inr_cr,redemptions_inr_cr,net_flows_inr_cr,net_aum_inr_cr,monthly_aaum_inr_cr&order=report_month.asc,section_name.asc,group_name.asc").catch(()=>[]):Promise.resolve([]),
-        needDataHealth?getAll("rpc/get_data_health_summary").catch(()=>[]):Promise.resolve([])
+        needDataHealth?getJson("rpc/get_data_health_summary").catch(err=>{console.error("Data-health RPC failed:",err);return [];}):Promise.resolve([])
       ]);
 
       if(needSecurities){
