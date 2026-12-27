@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -651,6 +651,46 @@
     }
   }
 
+  function populatePortfolioMonthSelect(selectorId, periods, selectedMonth) {
+    const select=$(selectorId);if(!select)return;
+    select.replaceChildren();
+    (periods||[]).forEach(period=>{
+      const option=document.createElement("option");
+      option.value=period.report_month;
+      option.textContent=dateLabel(period.report_month)+" · "+fmt(period.fund_count,0)+" funds";
+      select.append(option);
+    });
+    if(selectedMonth)select.value=selectedMonth;
+  }
+
+  async function loadPortfolioHoldingsMonth(reportMonth,isHome=false,fundCount=100) {
+    if(!reportMonth){renderPortfolioRows([],"holdings");return;}
+    const [holdingRows,coverageRows]=await Promise.all([
+      getJson("rpc/get_top100_holdings_summary?p_report_month="+encodeURIComponent(reportMonth)).catch(()=>[]),
+      getJson("rpc/get_top100_holdings_coverage?p_report_month="+encodeURIComponent(reportMonth)).catch(()=>[])
+    ]);
+    state.portfolioHoldingMonth=reportMonth;
+    renderPortfolioRows(holdingRows,"holdings");
+    $("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
+    if(isHome){
+      $("#kpi-coverage").textContent=String(coverageRows[0]?.fund_count??"—")+"/"+(fundCount||100);
+      $("#kpi-coverage-note").textContent="Funds reporting for "+dateLabel(reportMonth);
+    }
+  }
+
+  async function loadPortfolioChangeMonth(reportMonth) {
+    if(!reportMonth){renderPortfolioRows([],"changes");return;}
+    const [changeRows,changeCoverage]=await Promise.all([
+      getJson("rpc/get_top100_changes_summary?p_report_month="+encodeURIComponent(reportMonth)).catch(()=>[]),
+      getJson("rpc/get_top100_changes_coverage?p_report_month="+encodeURIComponent(reportMonth)).catch(()=>[])
+    ]);
+    state.portfolioChangeMonth=reportMonth;
+    renderPortfolioRows(changeRows,"changes");
+    $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+
+      (changeCoverage[0]?.fund_count??"—")+" current/prior Top 100 funds. Each fund is counted once per stock. "+
+      "Reported value change includes market-price movement and review flags identify corporate-action checks.";
+  }
+
   function renderPortfolioChanges() {
     const body=$("#changes-body");if(!body)return;
     const rows=state.portfolioChangeRows||[];
@@ -774,7 +814,7 @@
       setStatus("", "Connecting");
       const [
         navs,funds,securities,ownership,changes,flows,
-        latestPortfolio,latestChange,aumTrend,aumAmc,aumCoverage,monthlyAum
+        latestPortfolio,latestChange,holdingPeriods,changePeriods,aumTrend,aumAmc,aumCoverage,monthlyAum
       ]=await Promise.all([
         needNavs?getAll("scheme_nav_latest?select=scheme_code,scheme_name,nav_date,nav,plan,option&order=scheme_name.asc"):Promise.resolve([]),
         needFunds?getAll("funds?select=id,scheme_code,scheme_name,amc_name,category,plan,latest_aum_inr,return_1y_pct,return_3y_cagr_pct,ranking_score,ranking_date&is_in_top_100=eq.true&order=ranking_score.desc"):Promise.resolve([]),
@@ -784,6 +824,8 @@
         needFlows?getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr,source_url&order=flow_date.asc"):Promise.resolve([]),
         needPortfolio?getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
         needPortfolio?getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
+        needPortfolio?getAll("rpc/get_top100_holdings_periods"):Promise.resolve([]),
+        needPortfolio?getAll("rpc/get_top100_changes_periods"):Promise.resolve([]),
         needAum?getJson("rpc/get_current_top100_aum_trend"):Promise.resolve([]),
         needAum?getJson("rpc/get_current_top100_aum_by_amc"):Promise.resolve([]),
         (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([]),
@@ -822,33 +864,23 @@
       if(needAum){renderAumIntelligence(aumTrend,aumAmc);renderMonthlyCategoryAum(monthlyAum);}
 
       if(needPortfolio){
-        if(latestPortfolio.length){
-          const reportMonth=latestPortfolio[0].report_month;
-          const [holdingRows,coverageRows]=await Promise.all([
-            getJson("rpc/get_top100_holdings_summary?p_report_month="+reportMonth).catch(()=>[]),
-            getJson("rpc/get_top100_holdings_coverage?p_report_month="+reportMonth).catch(()=>[])
-          ]);
-          renderPortfolioRows(holdingRows,"holdings");
-          if(isHome){
-            $("#kpi-coverage").textContent=String(coverageRows[0]?.fund_count??"—")+"/"+(funds.length||100);
-            $("#kpi-coverage-note").textContent="Funds reporting for "+dateLabel(reportMonth);
-          }
-          $("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
+        state.portfolioHoldingsPeriods=holdingPeriods||[];
+        state.portfolioChangePeriods=changePeriods||[];
+        if(holdingPeriods.length){
+          const initialHoldMonth=latestPortfolio[0]?.report_month||holdingPeriods[0].report_month;
+          populatePortfolioMonthSelect("#portfolio-holdings-month",holdingPeriods,initialHoldMonth);
+          await loadPortfolioHoldingsMonth(initialHoldMonth,isHome,funds.length||100);
         }else{
           renderPortfolioRows([],"holdings");
           if(isHome){$("#kpi-coverage").textContent="—";$("#kpi-coverage-note").textContent="No portfolio month available";}
         }
-        if(latestChange.length){
-          const reportMonth=latestChange[0].report_month;
-          const [changeRows,changeCoverage]=await Promise.all([
-            getJson("rpc/get_top100_changes_summary?p_report_month="+reportMonth).catch(()=>[]),
-            getJson("rpc/get_top100_changes_coverage?p_report_month="+reportMonth).catch(()=>[])
-          ]);
-          state.portfolioChangeMonth=reportMonth;
-          renderPortfolioRows(changeRows,"changes");
-          $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+(changeCoverage[0]?.fund_count??"—")+" current/prior Top 100 funds. Each fund is counted once per stock. Reported value change includes market-price movement and review flags identify corporate-action checks.";
+        if(changePeriods.length){
+          const initialChangeMonth=latestChange[0]?.report_month||changePeriods[0].report_month;
+          populatePortfolioMonthSelect("#portfolio-changes-month-select",changePeriods,initialChangeMonth);
+          await loadPortfolioChangeMonth(initialChangeMonth);
         }else{
           renderPortfolioRows([],"changes");
+          $("#portfolio-coverage-note").textContent="No historical monthly fund position changes are available yet.";
         }
       }
 
@@ -941,6 +973,16 @@
     const rows=[["Report month","Row type","Section","Category","Scheme count","Folio count","Funds mobilized INR Cr","Redemptions INR Cr","Net flows INR Cr","Month-end net AUM INR Cr","Monthly average AUM INR Cr","Source URL"]];
     state.monthlyCategoryAum.forEach(x=>rows.push([x.report_month,x.row_type,x.section_name,x.group_name,x.scheme_count,x.folio_count,x.funds_mobilized_inr_cr,x.redemptions_inr_cr,x.net_flows_inr_cr,x.net_aum_inr_cr,x.monthly_aaum_inr_cr,x.source_url]));
     downloadCsv("AMFI_monthly_category_AUM_and_flows.csv",rows);
+  });
+  $("#portfolio-holdings-month")?.addEventListener("change",async()=>{
+    const month=$("#portfolio-holdings-month").value;
+    try{await loadPortfolioHoldingsMonth(month,false,state.allTopFunds.length||100);}
+    catch(err){console.error(err);renderPortfolioRows([],"holdings");$("#portfolio-date").textContent="Could not load selected month";}
+  });
+  $("#portfolio-changes-month-select")?.addEventListener("change",async()=>{
+    const month=$("#portfolio-changes-month-select").value;
+    try{await loadPortfolioChangeMonth(month);}
+    catch(err){console.error(err);renderPortfolioRows([],"changes");$("#portfolio-coverage-note").textContent="Could not load selected month: "+err.message;}
   });
   $("#portfolio-change-sort")?.addEventListener("change",renderPortfolioChanges);
   $("#portfolio-change-filter")?.addEventListener("change",renderPortfolioChanges);
