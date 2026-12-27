@@ -135,14 +135,17 @@
   }
 
   function setStockEmpty(message) {
-    state.stockHistoryRows=[];state.stockPriceRows=[];
+    state.stockHistoryRows=[];state.stockPriceRows=[];state.stockFundChanges=[];state.stockFundChangeHistory=[];
     $("#selected-stock-name").textContent="Select a stock"; $("#selected-stock-symbol").textContent="—";
     $("#selected-stock-meta").textContent=message||"Quarterly NSE shareholding-pattern disclosures";
     $("#selected-stock-date").textContent="No selected company";
     ["stock-fii-pct","stock-dii-pct","stock-fii-shares","stock-dii-shares","stock-mf-pct","stock-mf-value","stock-fii-value","stock-dii-value","stock-price-date","stock-fii-change","stock-dii-change","stock-fii-shares-change","stock-dii-shares-change","stock-mf-change","stock-net-change","stock-fii-net","stock-dii-net"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
     emptyRow($("#stock-history-body"),19,message||"No quarterly disclosures found.");
     emptyRow($("#stock-funds-body"),3,"No tracked fund portfolio rows found.");
-    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawGroupedBarChart("stock-value-chart",[],[],{});drawLineChart("stock-change-chart",[],[],{});drawGroupedBarChart("stock-fund-chart",[],[],{});
+    emptyRow($("#stock-fund-change-body"),8,message||"No monthly mutual-fund changes are available.");
+    $("#stock-fund-changes-count").textContent="—";
+    ["stock-funds-added","stock-funds-increased","stock-funds-reduced","stock-funds-exited","stock-fund-net-quantity"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
+    drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawGroupedBarChart("stock-value-chart",[],[],{});drawGroupedBarChart("stock-change-chart",[],[],{});drawGroupedBarChart("stock-fund-chart",[],[],{});drawGroupedBarChart("stock-fund-activity-chart",[],[],{});drawGroupedBarChart("stock-fund-quantity-chart",[],[],{});
   }
   function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
   function groupDisclosureRows(rows, prices) {
@@ -202,7 +205,7 @@
     $("#stock-dii-net-note").textContent="Δ "+(latest.diiDelta==null?"—":sharesCr(latest.diiDelta))+" × "+fmt(latest.price,2)+" close";
     $("#stock-history-count").textContent=visible.length+" disclosure periods";
     const body=$("#stock-history-body");body.replaceChildren();
-    if(!visible.length)emptyRow(body,14,"No records in the selected time range.");
+    if(!visible.length)emptyRow(body,19,"No records in the selected time range.");
     [...visible].reverse().forEach(q=>{
       const source=document.createElement("a");source.className="source-link";source.href=q.source||"#";source.target="_blank";source.rel="noopener";source.textContent=q.source?"Open filing ↗":"—";
       const priceSource=document.createElement("a");priceSource.className="source-link";priceSource.href=q.priceSource||"#";priceSource.target="_blank";priceSource.rel="noopener";priceSource.textContent=q.priceSource?"Open bhavcopy ↗":"—";
