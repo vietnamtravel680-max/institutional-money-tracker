@@ -245,8 +245,10 @@ try {
   await page.locator("#portfolio-holdings-month").selectOption(initialHoldingsMonth);
   const portfolioRows=await page.locator("#holdings-body tr").count();
   const portfolioChangeRows=await page.locator("#changes-body tr[data-isin]").count();
+  const derivativeConsensusRows=await page.locator("#changes-body tr[data-isin]").evaluateAll(rows=>rows.filter(row=>/-((JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[ ]*20[0-9]{2})$/i.test(row.innerText)).length);
   const portfolioReviewCells=await page.locator("#changes-body tr[data-isin] td:nth-child(5)").count();
   if(portfolioChangeRows<5 || portfolioReviewCells<5)throw new Error("Monthly fund consensus table did not load review flags.");
+  if(derivativeConsensusRows>0)throw new Error("Derivative contracts leaked into equity consensus: "+derivativeConsensusRows);
   await page.locator("#portfolio-change-filter").selectOption("BUY_BREADTH");
   const buyBreadthRows=await page.locator("#changes-body tr[data-isin]").count();
   await page.locator("#portfolio-change-filter").selectOption("SELL_BREADTH");
@@ -332,7 +334,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-13");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-14");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
@@ -348,6 +350,7 @@ try {
   console.log("PORTFOLIO_ROWS",portfolioRows);
   console.log("PORTFOLIO_MONTH_OPTIONS",JSON.stringify({holdingsMonthOptions,changesMonthOptions}));
   console.log("PORTFOLIO_CONSENSUS_ROWS",portfolioChangeRows);
+  console.log("PORTFOLIO_DERIVATIVE_CONSENSUS_ROWS",derivativeConsensusRows);
   console.log("PORTFOLIO_BREADTH_FILTERS",JSON.stringify({buyBreadthRows,sellBreadthRows}));
   console.log("PORTFOLIO_CONSENSUS_CSV",consensusCsv.suggestedFilename());
   console.log("AUM_METRICS",JSON.stringify(aumMetrics));
