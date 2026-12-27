@@ -96,6 +96,7 @@ try {
       activityBars:document.querySelectorAll("#stock-fund-activity-chart rect.bar-mark").length,
       quantityBars:document.querySelectorAll("#stock-fund-quantity-chart rect.bar-mark").length,
       fundRows:document.querySelectorAll("#stock-fund-change-body tr[data-scheme-code]").length,
+      schemeCodes:Array.from(document.querySelectorAll("#stock-fund-change-body tr[data-scheme-code]")).map(tr=>tr.dataset.schemeCode),
       added:read("stock-funds-added"),
       increased:read("stock-funds-increased"),
       reduced:read("stock-funds-reduced"),
@@ -105,12 +106,17 @@ try {
   });
   if(fundMovementMetrics.activityBars<12 || fundMovementMetrics.quantityBars<12) throw new Error("Monthly fund activity/quantity charts did not render.");
   if(fundMovementMetrics.fundRows<2) throw new Error("Fund-by-fund stock movement list did not load.");
+  if(new Set(fundMovementMetrics.schemeCodes).size!==fundMovementMetrics.fundRows) throw new Error("Duplicate scheme rows remain in the stock fund movement table.");
   await page.locator("#stock-fund-change-filter").selectOption("INCREASED");
   const increasedRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
   await page.locator("#stock-fund-change-filter").selectOption("REDUCED");
   const reducedRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
   await page.locator("#stock-fund-change-filter").selectOption("ALL");
   if(increasedRows<1 || reducedRows<1) throw new Error("Fund position change filters did not return rows.");
+  const fundChangesCsvPromise=page.waitForEvent("download");
+  await page.locator("#stock-fund-changes-export").click();
+  const fundChangesCsv=await fundChangesCsvPromise;
+  if(!fundChangesCsv.suggestedFilename().endsWith(".csv")) throw new Error("Monthly fund changes CSV export failed.");
 
   // Investor-category selection must re-render without losing the stock selection.
   await page.locator('[data-owner-view="FII"]').click();
@@ -218,12 +224,13 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-1");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-2");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
   console.log("STOCK_FUND_MOVEMENT_METRICS",JSON.stringify(fundMovementMetrics));
   console.log("STOCK_FUND_CHANGE_FILTERS",JSON.stringify({increasedRows,reducedRows}));
+  console.log("STOCK_FUND_CHANGES_CSV",fundChangesCsv.suggestedFilename());
   console.log("FUND_DEEP_LINK_URL",fundDeepLinkUrl);
   console.log("STOCK_CSV",stockCsv.suggestedFilename());
   console.log("FUND_METRICS",JSON.stringify(fundMetrics));
