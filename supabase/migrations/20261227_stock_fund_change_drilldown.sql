@@ -24,16 +24,41 @@ returns table(
 language sql stable security definer set search_path=public
 as $$
   with latest as (
-    select max(report_month) report_month
-    from public.fund_holding_changes
-    where isin=p_isin
+    select max(report_month) report_month from public.fund_holding_changes where isin=p_isin
+  ),
+  fund_month as (
+    select c.report_month,c.fund_id,
+      bool_and(c.previous_quantity is null) previous_is_null,
+      bool_and(c.current_quantity is null) current_is_null,
+      sum(c.previous_quantity)::numeric previous_quantity,
+      sum(c.current_quantity)::numeric current_quantity,
+      sum(c.quantity_change)::numeric quantity_change,
+      sum(c.previous_value_inr)::numeric previous_value_inr,
+      sum(c.current_value_inr)::numeric current_value_inr,
+      sum(c.value_change_inr)::numeric value_change_inr,
+      bool_or(c.corporate_action_review) corporate_action_review,
+      bool_or(c.change_type='NOT_COMPARABLE') not_comparable
+    from public.fund_holding_changes c
+    where c.isin=p_isin and c.report_month=(select latest.report_month from latest)
+    group by c.report_month,c.fund_id
+  ),
+  classified as (
+    select fm.*,
+      case
+        when fm.not_comparable then 'NOT_COMPARABLE'
+        when fm.previous_is_null and not fm.current_is_null then 'NEW_ENTRY'
+        when fm.current_is_null and not fm.previous_is_null then 'EXIT'
+        when coalesce(fm.quantity_change,0)>0 then 'INCREASED'
+        when coalesce(fm.quantity_change,0)<0 then 'REDUCED'
+        else 'UNCHANGED'
+      end::text change_type
+    from fund_month fm
   )
   select c.report_month,f.id,f.scheme_code,f.scheme_name,f.amc_name,c.change_type,
-    c.previous_quantity,c.current_quantity,c.quantity_change,c.quantity_change_pct,
+    c.previous_quantity,c.current_quantity,c.quantity_change,
+    case when c.previous_quantity>0 then c.quantity_change/c.previous_quantity*100 else null end,
     c.previous_value_inr,c.current_value_inr,c.value_change_inr,c.corporate_action_review
-  from public.fund_holding_changes c
-  join public.funds f on f.id=c.fund_id
-  where c.isin=p_isin and c.report_month=(select latest.report_month from latest)
+  from classified c join public.funds f on f.id=c.fund_id
   order by c.value_change_inr desc nulls last;
 $$;
 
@@ -54,6 +79,33 @@ returns table(
 )
 language sql stable security definer set search_path=public
 as $$
+  with fund_month as (
+    select c.report_month,c.fund_id,
+      bool_and(c.previous_quantity is null) previous_is_null,
+      bool_and(c.current_quantity is null) current_is_null,
+      sum(c.previous_quantity)::numeric previous_quantity,
+      sum(c.current_quantity)::numeric current_quantity,
+      sum(c.quantity_change)::numeric quantity_change,
+      sum(c.value_change_inr)::numeric value_change_inr,
+      sum(c.current_value_inr)::numeric current_value_inr,
+      bool_or(c.corporate_action_review) corporate_action_review,
+      bool_or(c.change_type='NOT_COMPARABLE') not_comparable
+    from public.fund_holding_changes c
+    where c.isin=p_isin and (p_from is null or c.report_month>=p_from)
+    group by c.report_month,c.fund_id
+  ),
+  classified as (
+    select fm.*,
+      case
+        when fm.not_comparable then 'NOT_COMPARABLE'
+        when fm.previous_is_null and not fm.current_is_null then 'NEW_ENTRY'
+        when fm.current_is_null and not fm.previous_is_null then 'EXIT'
+        when coalesce(fm.quantity_change,0)>0 then 'INCREASED'
+        when coalesce(fm.quantity_change,0)<0 then 'REDUCED'
+        else 'UNCHANGED'
+      end::text change_type
+    from fund_month fm
+  )
   select c.report_month,
     count(*) filter(where c.change_type='NEW_ENTRY')::integer,
     count(*) filter(where c.change_type='INCREASED')::integer,
@@ -65,8 +117,7 @@ as $$
     sum(greatest(coalesce(c.value_change_inr,0),0))::numeric,
     sum(least(coalesce(c.value_change_inr,0),0))::numeric,
     sum(coalesce(c.current_value_inr,0))::numeric
-  from public.fund_holding_changes c
-  where c.isin=p_isin and (p_from is null or c.report_month>=p_from)
+  from classified c
   group by c.report_month
   order by c.report_month;
 $$;
