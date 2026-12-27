@@ -5,11 +5,15 @@ const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const pageErrors = [];
 const apiErrors = [];
+const dataHealthConsoleErrors = [];
 const failedResponses = [];
 
 page.on("pageerror", error => pageErrors.push(error.message));
+page.on("console", message => {
+  if (message.type()==="error" && message.text().includes("Data-health RPC failed")) dataHealthConsoleErrors.push(message.text());
+});
 page.on("response", response => {
-  if (response.status() >= 500 && response.url().includes("/rest/v1/")) {
+  if (response.status() >= 400 && response.url().includes("/rest/v1/")) {
     apiErrors.push(response.status()+" "+response.url());
   }
   if (response.status() >= 400 && response.url().includes("institutional-money-tracker.pages.dev")) {
@@ -180,10 +184,12 @@ try {
     selectedFund:document.querySelector("#selected-fund-name")?.textContent?.trim()||null,
     navLines:document.querySelectorAll("#fund-nav-chart path.series-line").length,
     aumBars:document.querySelectorAll("#fund-aum-chart rect.bar-mark").length,
+    navAxisLabels:Array.from(document.querySelectorAll("#fund-nav-chart text.axis-text")).map(x=>x.textContent),
     positionRows:document.querySelectorAll("#fund-positions-body tr").length,
     changeRows:document.querySelectorAll("#fund-changes-body tr").length
   }));
   if(fundMetrics.navLines<1 || fundMetrics.aumBars<1) throw new Error("Fund NAV/AUM charts failed.");
+  if(!fundMetrics.navAxisLabels.some(x=>/\d{2}\s+[A-Za-z]{3}\s+'\d{2}/.test(x))) throw new Error("Daily NAV chart x-axis is not displaying day-month-year ticks: "+JSON.stringify(fundMetrics.navAxisLabels));
 
   // Test investor-specific screener filters, then follow a company to its own page.
   await openRoute("/screeners/","screeners","#stock-screener");
@@ -294,7 +300,16 @@ try {
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
   if(!flowAxisLabels.some(x=>/\d{2}\s+[A-Za-z]{3}\s+'\d{2}/.test(x))) throw new Error("Daily FII/DII chart x-axis is not displaying day-month-year ticks. Labels: "+JSON.stringify(flowAxisLabels));
   const methodologyRoute=await openRoute("/methodology/","methodology","#methodology");
-  await page.waitForFunction(()=>document.querySelectorAll("#data-health-body tr").length===9,undefined,{timeout:90000});
+  try {
+    await page.waitForFunction(()=>document.querySelectorAll("#data-health-body tr").length===9,undefined,{timeout:90000});
+  } catch(error) {
+    const diagnostic=await page.evaluate(()=>({
+      status:document.querySelector("#connection-status")?.textContent?.trim(),
+      rows:document.querySelectorAll("#data-health-body tr").length,
+      body:document.querySelector("#data-health-body")?.innerText?.trim()
+    }));
+    throw new Error("Data-health panel failed to render: "+JSON.stringify({diagnostic,apiErrors,dataHealthConsoleErrors})+"; "+error.message);
+  }
   const healthMetrics=await page.evaluate(()=>({
     feeds:document.querySelectorAll("#data-health-body tr").length,
     holdings:document.querySelector("#health-holdings-coverage")?.textContent?.trim(),
@@ -302,7 +317,7 @@ try {
     stockCoverage:document.querySelector("#health-issuer-coverage")?.textContent?.trim(),
     sourceLinks:document.querySelectorAll("#data-health-body a").length
   }));
-  if(healthMetrics.feeds!==9 || healthMetrics.holdings!=="100/100" || healthMetrics.changes!=="99/100" || healthMetrics.sourceLinks<8) throw new Error("Live data-health panel did not reflect current coverage: "+JSON.stringify(healthMetrics));
+  if(healthMetrics.feeds!==9 || healthMetrics.holdings!=="100/100" || healthMetrics.changes!=="100/100" || healthMetrics.sourceLinks<8) throw new Error("Live data-health panel did not reflect current coverage: "+JSON.stringify(healthMetrics));
 
 
   // Mobile navigation.
@@ -314,7 +329,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-10");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-11");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);

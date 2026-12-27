@@ -54,10 +54,9 @@ def main():
             selected=[d for d in eligible if any(t in norm(d.scheme+" "+d.filename) for t in tokens)]
         elif slug=="hsbc":
             disclosures=list(mod.list_disclosures(sess))
-            # HSBC's official information library also publishes a consolidated
-            # monthly Fund Dashboard workbook. Its October 2026 file covers all
-            # scheme sheets and fills the one month absent from the adapter's
-            # per-scheme portfolio links for HSBC Large & Mid Cap.
+            # HSBC's October Fund Dashboard workbook is retained as a supplemental
+            # source for its Midcap sheet. It is not treated as a full portfolio
+            # for other HSBC schemes; those use scheme-specific disclosures.
             disclosures.append(Disclosure(
                 amc=slug,
                 period="2026-10",

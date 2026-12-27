@@ -689,8 +689,12 @@
     state.portfolioChangeMonth=reportMonth;
     state.portfolioChangeFundCount=changeCoverage[0]?.fund_count??null;
     renderPortfolioRows(changeRows,"changes");
+    const coverageCount=Number(changeCoverage[0]?.fund_count??0);
+    const coverageSummary=coverageCount===100
+      ?"All 100 tracked funds have both adjacent-month snapshots."
+      :coverageCount+"/100 tracked funds have both adjacent-month snapshots; funds missing either month are excluded, not treated as zero.";
     $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+
-      (changeCoverage[0]?.fund_count??"—")+"/100 funds have both adjacent-month snapshots. One tracked fund is missing its October snapshot and is excluded, not treated as zero. Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change while position value stays within ±25%; this is a review signal, not proof.";
+      coverageSummary+" Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change while position value stays within ±25%; this is a review signal, not proof.";
   }
 
   function renderPortfolioChanges() {

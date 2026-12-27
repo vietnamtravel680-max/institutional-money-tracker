@@ -76,11 +76,12 @@ def main():
             if slug=="360one" and "360one" not in fname: continue
             if slug=="bandhan" and "bandhan" not in fname: continue
             if slug=="hsbc" and "hsbc" not in fname: continue
-            if fname in key or short_name in key:
+            if fname in key or (slug!="hsbc" and short_name and short_name in key):
                 exact_keys.add((slug,key))
                 candidate_scores[(slug,key)]=1.0
             else:
-                score=max(SequenceMatcher(None,fname,key).ratio(),SequenceMatcher(None,short_name,key).ratio())
+                score=(SequenceMatcher(None,fname,key).ratio() if slug=="hsbc"
+                       else max(SequenceMatcher(None,fname,key).ratio(),SequenceMatcher(None,short_name,key).ratio()))
                 if score>=0.72:
                     candidate_scores[(slug,key)]=max(score,candidate_scores.get((slug,key),0))
         if exact_keys:
@@ -98,7 +99,7 @@ def main():
                                 if row_slug in {"360one","bandhan","hsbc"}
                                 and (row_slug,row_key) in matching_keys})
         missing_periods=[p for p in ("2026-10","2026-11") if p not in matched_periods]
-        if any(token in fname for token in ("hsbclargeandmidcapfund","hsbcmidcapfund")):
+        if fname in ("hsbclargemidcapfund","hsbcmidcapfund"):
             print("FUND_SOURCE_PERIODS",fund["scheme_name"],{
                 "matched_periods":matched_periods,"missing_latest_periods":missing_periods,
                 "matching_keys":sorted(matching_keys)})
