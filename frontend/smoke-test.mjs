@@ -232,7 +232,7 @@ try {
   const flowsRoute=await openRoute("/flows/","flows","#flows");
   const flowLines=await page.locator("#flows-chart path.series-line").count();
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
-  if(!flowAxisLabels.some(x=>/\\d{2}\\s+[A-Za-z]{3}\\s+'\\d{2}/.test(x))) throw new Error("Daily FII/DII chart x-axis is not displaying day-month-year ticks.");
+  if(!flowAxisLabels.some(x=>/\d{2}\s+[A-Za-z]{3}\s+'\d{2}/.test(x))) throw new Error("Daily FII/DII chart x-axis is not displaying day-month-year ticks. Labels: "+JSON.stringify(flowAxisLabels));
   const methodologyRoute=await openRoute("/methodology/","methodology","#methodology");
 
   // Mobile navigation.
@@ -244,7 +244,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-4");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-5");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
