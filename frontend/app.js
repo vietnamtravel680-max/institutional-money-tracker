@@ -604,7 +604,7 @@
         $("#fund-nav-period").textContent=dateLabel(navRows[0].nav_date)+" to "+dateLabel(navRows[navRows.length-1].nav_date);
         drawLineChart("fund-nav-chart",navRows.map(x=>dateLabel(x.nav_date)),[
           {name:"NAV index",color:"#3978d7",values:navRows.map(x=>Number(x.nav)/base*100)}
-        ],{height:300,axisMode:"day",valueFormat:v=>"₹"+Number(v).toFixed(1)});
+        ],{height:300,axisMode:"day",valueFormat:v=>Number(v).toFixed(0)});
         $("#fund-nav-note").textContent="₹100 at "+dateLabel(navRows[0].nav_date)+" becomes ₹"+fmt(100*last/base,2)+" based on the scheme NAV. This excludes tax and exit load.";
       }else{
         $("#fund-nav-total-return").textContent="—";$("#fund-nav-period").textContent="No NAV history in this range";drawLineChart("fund-nav-chart",[],[],{});

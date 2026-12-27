@@ -191,6 +191,7 @@ try {
   if(fundMetrics.navLines<1 || fundMetrics.aumBars<1) throw new Error("Fund NAV/AUM charts failed.");
   const navDateTicks=fundMetrics.navAxisLabels.filter(x=>/^\d{2}\s+[A-Za-z]/.test(x));
   if(navDateTicks.length<3 || navDateTicks.some(x=>!/^[0-9]{2}\s+[A-Za-z]{3}\s+'[0-9]{2}$/.test(x))) throw new Error("Daily NAV chart x-axis has inconsistent day-month-year ticks: "+JSON.stringify(navDateTicks));
+  if(fundMetrics.navAxisLabels.some(x=>x.startsWith("₹"))) throw new Error("Rebased NAV index axis is incorrectly formatted as currency: "+JSON.stringify(fundMetrics.navAxisLabels));
 
   // Test investor-specific screener filters, then follow a company to its own page.
   await openRoute("/screeners/","screeners","#stock-screener");
@@ -331,7 +332,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-12");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-13");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
