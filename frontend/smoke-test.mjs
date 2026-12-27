@@ -90,6 +90,28 @@ try {
   if(stockMetrics.fundMonthlyBars < 12) throw new Error("Monthly mutual-fund exposure bars are missing.");
   if(!stockMetrics.fiiValue || stockMetrics.fiiValue==="—" || !stockMetrics.diiValue || stockMetrics.diiValue==="—") throw new Error("Stock-level INR position values missing.");
 
+  const fundMovementMetrics=await page.evaluate(()=>{
+    const read=id=>document.querySelector("#"+id)?.textContent?.trim()||null;
+    return {
+      activityBars:document.querySelectorAll("#stock-fund-activity-chart rect.bar-mark").length,
+      quantityBars:document.querySelectorAll("#stock-fund-quantity-chart rect.bar-mark").length,
+      fundRows:document.querySelectorAll("#stock-fund-change-body tr[data-scheme-code]").length,
+      added:read("stock-funds-added"),
+      increased:read("stock-funds-increased"),
+      reduced:read("stock-funds-reduced"),
+      exited:read("stock-funds-exited"),
+      netQuantity:read("stock-fund-net-quantity")
+    };
+  });
+  if(fundMovementMetrics.activityBars<12 || fundMovementMetrics.quantityBars<12) throw new Error("Monthly fund activity/quantity charts did not render.");
+  if(fundMovementMetrics.fundRows<2) throw new Error("Fund-by-fund stock movement list did not load.");
+  await page.locator("#stock-fund-change-filter").selectOption("INCREASED");
+  const increasedRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
+  await page.locator("#stock-fund-change-filter").selectOption("REDUCED");
+  const reducedRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
+  await page.locator("#stock-fund-change-filter").selectOption("ALL");
+  if(increasedRows<1 || reducedRows<1) throw new Error("Fund position change filters did not return rows.");
+
   // Investor-category selection must re-render without losing the stock selection.
   await page.locator('[data-owner-view="FII"]').click();
   await page.waitForFunction(() => document.querySelectorAll("#stock-ownership-chart path.series-line").length === 1);
@@ -107,6 +129,21 @@ try {
   await page.locator("#stock-export").click();
   const stockCsv=await downloadPromise;
   if(!stockCsv.suggestedFilename().endsWith(".csv")) throw new Error("Stock CSV export did not produce a CSV.");
+
+  // A fund-level row should open that fund's own research URL.
+  const fundChangeRow=page.locator("#stock-fund-change-body tr[data-scheme-code]").first();
+  const fundSchemeCode=await fundChangeRow.getAttribute("data-scheme-code");
+  if(!fundSchemeCode) throw new Error("Fund movement row has no scheme-code link.");
+  await fundChangeRow.click();
+  await page.waitForFunction(code=>location.pathname==="/funds/" &&
+    new URLSearchParams(location.search).get("scheme")===code,fundSchemeCode,{timeout:90000});
+  await page.waitForFunction(()=>{
+    const name=document.querySelector("#selected-fund-name")?.textContent?.trim()||"";
+    return name && name!=="Select a fund from the Top 100 ranking";
+  },undefined,{timeout:90000});
+  const fundDeepLinkUrl=page.url();
+  await page.goto(new URL("/stocks/?symbol=RELIANCE",baseUrl).toString(),{waitUntil:"domcontentloaded",timeout:60000});
+  await page.waitForFunction(()=>/Live data connected/i.test(document.querySelector("#connection-status")?.textContent||""),undefined,{timeout:90000});
 
   // Fund research, including its NAV and AUM histories.
   const fundsRoute=await openRoute("/funds/","funds","#fund-lab");
@@ -181,10 +218,13 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-26-8");
+  console.log("SMOKE_TEST_VERSION","2026-12-27-1");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
+  console.log("STOCK_FUND_MOVEMENT_METRICS",JSON.stringify(fundMovementMetrics));
+  console.log("STOCK_FUND_CHANGE_FILTERS",JSON.stringify({increasedRows,reducedRows}));
+  console.log("FUND_DEEP_LINK_URL",fundDeepLinkUrl);
   console.log("STOCK_CSV",stockCsv.suggestedFilename());
   console.log("FUND_METRICS",JSON.stringify(fundMetrics));
   console.log("SCREEN_ROWS",screenRows);
