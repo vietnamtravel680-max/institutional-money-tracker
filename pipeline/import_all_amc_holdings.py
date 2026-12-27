@@ -204,7 +204,7 @@ def main():
         existing=set()
         offset=0
         while True:
-            page=sb.table("portfolio_snapshots").select("fund_id,report_month").gte("report_month",cutoff).range(offset,offset+999).execute().data or []
+            page=sb.table("portfolio_snapshots").select("fund_id,report_month").gte("report_month",cutoff).order("fund_id").order("report_month").range(offset,offset+999).execute().data or []
             existing.update((x["fund_id"],x["report_month"]) for x in page)
             if len(page)<1000: break
             offset+=1000
@@ -239,10 +239,13 @@ def main():
                 if (fund_id,report_month) in existing: continue
                 if len(items)<10:
                     print("SKIP_SUSPICIOUS",fund["scheme_name"],period,"rows",len(items)); continue
+                inserted_for_pair=0
                 for start in range(0,len(items),BATCH):
-                    sb.table("portfolio_snapshots").insert(items[start:start+BATCH]).execute()
+                    batch_rows=items[start:start+BATCH]
+                    inserted=sb.rpc("insert_portfolio_snapshots_batch",{"p_rows":batch_rows}).execute().data
+                    inserted_for_pair+=int(inserted or 0)
                 existing.add((fund_id,report_month))
-                imported_rows+=len(items); imported_pairs+=1
+                imported_rows+=inserted_for_pair; imported_pairs+=1
                 print("IMPORTED",fund["scheme_name"],period,"rows",len(items))
             matched_periods+=len(by_period)
         con.close()
