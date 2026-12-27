@@ -105,6 +105,10 @@ def main():
         os.makedirs(outdir,exist_ok=True)
         for period,parsed in sorted(by_period.items()):
             rows=dedupe(parsed,period)
+            if slug=="hsbc" and period=="2026-10":
+                print("HSBC_OCT_SCHEME_SHEET_MAP",sorted({
+                    (h.scheme,h.sheet) for h in rows
+                }))
             with open(os.path.join(outdir,period+".csv"),"w",newline="",encoding="utf-8") as fh:
                 w=csv.writer(fh,lineterminator="\n")
                 w.writerow(FIELDS)

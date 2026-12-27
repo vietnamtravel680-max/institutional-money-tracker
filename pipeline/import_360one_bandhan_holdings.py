@@ -42,10 +42,17 @@ def main():
                 period=name[:-4]
                 with open(os.path.join(hdir,name),newline="",encoding="utf-8-sig") as fh:
                     for row in csv.DictReader(fh):
-                        scheme=row.get("scheme") or row.get("sheet") or ""
-                        key=norm(scheme)
-                        if not key: continue
-                        by_norm[(slug,period,key)].append(row)
+                        scheme=row.get("scheme") or ""
+                        sheet=row.get("sheet") or ""
+                        # Consolidated HSBC dashboards often put a generic AMC
+                        # label in the scheme column and the actual fund in the
+                        # worksheet name. Index both to preserve the true scheme key.
+                        keys={norm(scheme),norm(sheet)}
+                        keys.discard("")
+                        for key in keys:
+                            by_norm[(slug,period,key)].append(row)
+                        if slug=="hsbc" and period=="2026-10":
+                            print("HSBC_OCT_ROW_KEYS",{"scheme":scheme,"sheet":sheet,"keys":sorted(keys)})
         if os.path.exists(mpath):
             with open(mpath,newline="",encoding="utf-8-sig") as fh:
                 for row in csv.DictReader(fh):
@@ -87,6 +94,14 @@ def main():
             score,slug,key=best[0]
             matching_keys={(slug,key)}
         matched_funds.add(fund["id"])
+        matched_periods=sorted({period for row_slug,period,row_key in by_norm
+                                if row_slug in {"360one","bandhan","hsbc"}
+                                and (row_slug,row_key) in matching_keys})
+        missing_periods=[p for p in ("2026-10","2026-11") if p not in matched_periods]
+        if any(token in fname for token in ("hsbclargeandmidcapfund","hsbcmidcapfund")):
+            print("FUND_SOURCE_PERIODS",fund["scheme_name"],{
+                "matched_periods":matched_periods,"missing_latest_periods":missing_periods,
+                "matching_keys":sorted(matching_keys)})
         for (row_slug,period,row_key),items in sorted(by_norm.items(),key=lambda x:x[0][1]):
             if (row_slug,row_key) not in matching_keys: continue
             report_month=month_end(period)
