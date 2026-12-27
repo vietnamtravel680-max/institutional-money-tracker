@@ -154,3 +154,9 @@ body[data-page="methodology"] nav a[href="/methodology/"]{color:var(--blue);font
 #portfolio-consensus-chart{width:100%;min-height:220px;display:block;margin:5px 0 10px}
 #changes-body td:nth-child(2),#changes-body td:nth-child(3),#changes-body td:nth-child(4),#changes-body td:nth-child(5){white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:560px){.portfolio-change-controls{align-items:stretch}.portfolio-change-controls select{width:100%;min-width:0}.portfolio-change-controls button{align-self:flex-start}}
+
+.portfolio-month-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.portfolio-month-control label{font-size:10px;font-weight:800;color:var(--muted)}
+.portfolio-month-control select{height:35px;min-width:190px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--ink);padding:0 9px;font:600 11px "DM Sans",sans-serif}
+.change-month-control{margin-left:auto}
+@media(max-width:760px){.change-month-control{margin:10px 0 0;justify-content:flex-start}.portfolio-month-control{align-items:flex-start;flex-direction:column}}
