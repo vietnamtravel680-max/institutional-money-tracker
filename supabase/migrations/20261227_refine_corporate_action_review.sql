@@ -122,13 +122,14 @@ begin
   ),
   flags as (
     select fund_id,report_month,isin,
-      (
-        not not_comparable
-        and previous_quantity>0 and current_quantity>0
-        and previous_value_inr>0 and current_value_inr>0
-        and abs((current_quantity/previous_quantity)-1)>=0.50
-        and current_value_inr/previous_value_inr between 0.75 and 1.25
-      ) review
+      case when not coalesce(not_comparable,false)
+        and coalesce(previous_quantity>0,false)
+        and coalesce(current_quantity>0,false)
+        and coalesce(previous_value_inr>0,false)
+        and coalesce(current_value_inr>0,false)
+        and abs(current_quantity/nullif(previous_quantity,0)-1)>=0.50
+        and current_value_inr/nullif(previous_value_inr,0) between 0.75 and 1.25
+      then true else false end review
     from fund_stock
   )
   update public.fund_holding_changes c
