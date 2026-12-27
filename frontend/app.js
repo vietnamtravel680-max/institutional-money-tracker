@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -278,13 +278,15 @@
     if(!rows.length){emptyRow(body,8,"No fund position changes match this filter in the latest report month.");$("#stock-fund-changes-count").textContent="0 funds";return;}
     rows.forEach(x=>{
       const signedCr=v=>v==null?"—":(Number(v)>0?"+":"")+moneyCr(v);
-      const actionLabel=({NEW_ENTRY:"New entry",INCREASED:"Increased",REDUCED:"Reduced",EXIT:"Exited",UNCHANGED:"Unchanged"})[x.change_type]||x.change_type||"—";
+      const actionLabel=({NEW_ENTRY:"New entry",INCREASED:"Increased",REDUCED:"Reduced",EXIT:"Exited",UNCHANGED:"Unchanged",NOT_COMPARABLE:"Not comparable"})[x.change_type]||x.change_type||"—";
+      const reviewLabel=x.corporate_action_review?"Possible split/bonus":x.change_type==="NOT_COMPARABLE"?"Not comparable":"—";
       const tr=appendRow(body,[x.scheme_name||"Tracked fund",x.amc_name||"—",actionLabel,
         x.quantity_change==null?"—":(Number(x.quantity_change)>0?"+":"")+fmt(x.quantity_change,0),
         x.quantity_change_pct==null?"—":(Number(x.quantity_change_pct)>0?"+":"")+fmt(x.quantity_change_pct,1)+"%",
-        signedCr(x.value_change_inr),signedCr(x.current_value_inr),x.corporate_action_review?"Review":"—"]);
+        signedCr(x.value_change_inr),signedCr(x.current_value_inr),reviewLabel]);
       tr.className="stock-row";tr.dataset.schemeCode=x.scheme_code||"";tr.dataset.changeType=x.change_type||"";
-      if(x.corporate_action_review)tr.title="Reported change requires corporate-action / disclosure review";
+      if(x.corporate_action_review)tr.title="Possible corporate-action review: quantity changed by at least 50% while the reported position value stayed within ±25%. This is a review signal, not proof.";
+      else if(x.change_type==="NOT_COMPARABLE")tr.title="Source quantity is missing in one or both snapshots; no share-count comparison was calculated.";
     });
     $("#stock-fund-changes-count").textContent=rows.length+" funds";
   }
@@ -685,10 +687,10 @@
       getJson("rpc/get_top100_changes_coverage?p_report_month="+encodeURIComponent(reportMonth)).catch(()=>[])
     ]);
     state.portfolioChangeMonth=reportMonth;
+    state.portfolioChangeFundCount=changeCoverage[0]?.fund_count??null;
     renderPortfolioRows(changeRows,"changes");
     $("#portfolio-coverage-note").textContent="Month-on-month comparison: "+dateLabel(reportMonth)+" · "+
-      (changeCoverage[0]?.fund_count??"—")+" current/prior Top 100 funds. Each fund is counted once per stock. "+
-      "Reported value change includes market-price movement and review flags identify corporate-action checks.";
+      (changeCoverage[0]?.fund_count??"—")+"/100 funds have both adjacent-month snapshots. One tracked fund is missing its October snapshot and is excluded, not treated as zero. Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change while position value stays within ±25%; this is a review signal, not proof.";
   }
 
   function renderPortfolioChanges() {
@@ -740,7 +742,8 @@
     ],{height:280,valueFormat:v=>(v>0?"+":"")+fmt(v,0)+" Cr"});
     $("#portfolio-changes-month").textContent=(state.portfolioChangeMonth?dateLabel(state.portfolioChangeMonth)+" · ":"")+filtered.length+" stocks";
     const date=state.portfolioChangeMonth;
-    $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown. Each fund is counted once per stock/ISIN after duplicate filing lines are combined. Net reported value changes include stock-price movements; review flags identify positions requiring corporate-action checks.";
+    const fundCoverage=state.portfolioChangeFundCount==null?"—":state.portfolioChangeFundCount+"/100";
+    $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown · "+fundCoverage+" funds have comparable adjacent-month snapshots. One fund is currently missing its October snapshot and is excluded, not treated as zero. Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change with position value within ±25%; they are not proof of a corporate action.";
   }
 
   function renderPortfolioRows(rows, type) {
@@ -1022,7 +1025,7 @@
   });
   $("#stock-fund-changes-export")?.addEventListener("click",()=>{
     if(!state.stockFundChanges.length)return;
-    const rows=[["Report month","Scheme code","Mutual fund","AMC","Change type","Previous quantity","Current quantity","Quantity change","Quantity change %","Previous value INR","Current value INR","Change in reported value INR","Review required"]];
+    const rows=[["Report month","Scheme code","Mutual fund","AMC","Change type","Previous quantity","Current quantity","Quantity change","Quantity change %","Previous value INR","Current value INR","Change in reported value INR","Possible split/bonus review heuristic"]];
     state.stockFundChanges.forEach(x=>rows.push([x.report_month,x.scheme_code,x.scheme_name,x.amc_name,x.change_type,x.previous_quantity,x.current_quantity,x.quantity_change,x.quantity_change_pct,x.previous_value_inr,x.current_value_inr,x.value_change_inr,x.corporate_action_review]));
     downloadCsv((state.selectedStock?.nse_symbol||state.selectedStock?.isin||"stock")+"_monthly_fund_changes.csv",rows);
   });

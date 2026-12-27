@@ -284,6 +284,11 @@ try {
   if(!monthlyCsv.suggestedFilename().endsWith(".csv"))throw new Error("Monthly category AUM CSV export failed.");
   await categorySelect.selectOption("__ALL__");
 
+  const notComparableOption=await page.locator("#stock-fund-change-filter option[value='NOT_COMPARABLE']").count();
+  if(notComparableOption!==1)throw new Error("Not-comparable stock-fund filter option is missing.");
+  await page.locator("#stock-fund-change-filter").selectOption("NOT_COMPARABLE");
+  const notComparableRows=await page.locator("#stock-fund-change-body tr[data-scheme-code]").count();
+  await page.locator("#stock-fund-change-filter").selectOption("ALL");
   const flowsRoute=await openRoute("/flows/","flows","#flows");
   const flowLines=await page.locator("#flows-chart path.series-line").count();
   const flowAxisLabels=await page.locator("#flows-chart text.axis-text").allTextContents();
@@ -304,7 +309,7 @@ try {
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
   console.log("STOCK_FUND_MOVEMENT_METRICS",JSON.stringify(fundMovementMetrics));
-  console.log("STOCK_FUND_CHANGE_FILTERS",JSON.stringify({increasedRows,reducedRows}));
+  console.log("STOCK_FUND_CHANGE_FILTERS",JSON.stringify({increasedRows,reducedRows,notComparableOption,notComparableRows}));
   console.log("STOCK_FUND_CHANGES_CSV",fundChangesCsv.suggestedFilename());
   console.log("FUND_DEEP_LINK_URL",fundDeepLinkUrl);
   console.log("STOCK_CSV",stockCsv.suggestedFilename());
