@@ -82,7 +82,7 @@
   }
   function axisMarks(labels) {
     if(labels.length<=12)return labels.map((_,i)=>i);
-    const tickCount=12;
+    const tickCount=8;
     return [...new Set(Array.from({length:tickCount},(_,i)=>Math.round(i*(labels.length-1)/(tickCount-1))))];
   }
   function drawGroupedBarChart(id, labels, series, options={}) {
@@ -109,7 +109,7 @@
       bar.append(svgEl("title",{},axisTickLabel(label,options.axisMode)+" · "+s.name+": "+(options.valueFormat?options.valueFormat(v):fmt(v,2))));
       svg.append(bar);
     }));
-    axisMarks(labels).forEach(i=>svg.append(svgEl("text",{x:L+i*groupW+groupW/2,y:H-13,"text-anchor":"middle",class:"axis-text"},axisMonthLabel(labels[i]))));
+    axisMarks(labels).forEach(i=>svg.append(svgEl("text",{x:L+i*groupW+groupW/2,y:H-13,"text-anchor":"middle",class:"axis-text"},axisTickLabel(labels[i],options.axisMode))));
   }
 
   function drawLineChart(id, labels, series, options={}) {
@@ -493,7 +493,7 @@
     const labels=totals.map(x=>dateLabel(x.report_month));
     const months=totals.map(x=>x.report_month);
     const valuesFor=key=>months.map(d=>rowByMonth.has(d)?Number(rowByMonth.get(d)[key]||0):null);
-    drawLineChart("amfi-monthly-aum-chart",labels,[
+    drawGroupedBarChart("amfi-monthly-aum-chart",labels,[
       {name:"Net AUM at month end",color:"#3978d7",values:valuesFor("net_aum_inr_cr")},
       {name:"Monthly average AUM",color:"#159b82",values:valuesFor("monthly_aaum_inr_cr")}
     ],{height:300,valueFormat:v=>"₹"+(Number(v)/100000).toFixed(2)+"L Cr"});
@@ -546,7 +546,7 @@
     $("#aum-funds-note").textContent="Schemes with a report at "+dateLabel(latest.report_period);
     $("#aum-latest-date").textContent="Latest AAUM: "+dateLabel(latest.report_period);
     $("#aum-amc-date").textContent=dateLabel(sortedAmcs[0]?.report_period||latest.report_period);
-    drawLineChart("top100-aum-chart",rows.map(x=>dateLabel(x.report_period)),[
+    drawGroupedBarChart("top100-aum-chart",rows.map(x=>dateLabel(x.report_period)),[
       {name:"Combined AUM",color:"#3978d7",values:rows.map(x=>Number(x.total_aum_crore||0))}
     ],{height:300,valueFormat:v=>"₹"+(Number(v)/100000).toFixed(2)+"L Cr"});
     $("#aum-history-note").textContent="₹"+fmt(firstAum,0)+" Cr at "+dateLabel(first.report_period)+" → ₹"+fmt(latestAum,0)+" Cr at "+dateLabel(latest.report_period)+". Cohort is the current Top 100, held constant historically.";
@@ -604,7 +604,7 @@
         $("#fund-nav-period").textContent=dateLabel(navRows[0].nav_date)+" to "+dateLabel(navRows[navRows.length-1].nav_date);
         drawLineChart("fund-nav-chart",navRows.map(x=>dateLabel(x.nav_date)),[
           {name:"NAV index",color:"#3978d7",values:navRows.map(x=>Number(x.nav)/base*100)}
-        ],{height:300,valueFormat:v=>"₹"+Number(v).toFixed(1)});
+        ],{height:300,axisMode:"day",valueFormat:v=>"₹"+Number(v).toFixed(1)});
         $("#fund-nav-note").textContent="₹100 at "+dateLabel(navRows[0].nav_date)+" becomes ₹"+fmt(100*last/base,2)+" based on the scheme NAV. This excludes tax and exit load.";
       }else{
         $("#fund-nav-total-return").textContent="—";$("#fund-nav-period").textContent="No NAV history in this range";drawLineChart("fund-nav-chart",[],[],{});
@@ -616,7 +616,7 @@
       $("#fund-return-3y").textContent=pct(fund.return_3y_cagr_pct);
       if(aums.length){
         const lastAum=aums[aums.length-1];
-        drawLineChart("fund-aum-chart",aums.map(x=>dateLabel(x.report_period)),[
+        drawGroupedBarChart("fund-aum-chart",aums.map(x=>dateLabel(x.report_period)),[
           {name:"Scheme AUM",color:"#159b82",values:aums.map(x=>Number(x.total_aum_crore||0))}
         ],{height:300,valueFormat:v=>"₹"+Number(v).toFixed(0)+" Cr"});
         $("#fund-aum-note").textContent="Latest scheme AUM: ₹"+fmt(lastAum.total_aum_crore,0)+" Cr at "+dateLabel(lastAum.report_period)+". AUM changes with market prices and net flows.";
