@@ -41,7 +41,7 @@ jobs:
           python-version: "3.12"
       - name: Install Supabase and parser dependencies
         run: pip install -r pipeline/requirements.txt
-      - name: Check whether a tracked fallback-AMC fund is missing latest-month holdings
+      - name: Check both latest portfolio months for tracked fallback-AMC funds
         id: preflight
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
