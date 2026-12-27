@@ -1,0 +1,36 @@
+name: Retry stale NSE shareholding disclosures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/retry_stale_shareholding.py"
+      - ".github/workflows/retry-stale-nse-shareholding.yml"
+      - "supabase/migrations/20261227_stale_shareholding_retry_rpc.sql"
+  schedule:
+    - cron: "15 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retry-stale-nse-shareholding
+  cancel-in-progress: true
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r pipeline/requirements.txt python-dateutil curl_cffi
+      - name: Retry latest-quarter missing issuer filings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/retry_stale_shareholding.py
