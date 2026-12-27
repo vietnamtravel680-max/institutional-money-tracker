@@ -185,22 +185,43 @@ def main():
     before=len(selected)
     selected=[x for x in selected if not REQUIRED_TYPES.issubset(existing_types.get((x[3]["isin"],x[1]),set()))]
     print("EXISTING_SKIPPED",before-len(selected),"TO_FETCH",len(selected))
-    rows=[];failures=[]
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures={pool.submit(process_item,item,security):(symbol,period) for symbol,period,item,security in selected}
-        for idx,future in enumerate(as_completed(futures),1):
-            symbol,period=futures[future]
-            try: rows.extend(future.result())
-            except Exception as exc: failures.append((symbol,period,str(exc)[:200]))
-            if idx%100==0: print("XBRL_PROGRESS",idx,"/",len(selected),"rows",len(rows),"failures",len(failures))
-    unique={}
-    for row in rows:
-        unique[(row["issuer_isin"],row["quarter_end"],row["investor_type"])]=row
-    values=list(unique.values())
-    for start in range(0,len(values),500):
-        sb.table("shareholding_disclosures").upsert(values[start:start+500],on_conflict="issuer_isin,quarter_end,investor_type").execute()
+    failures=[]
+    total_upserted=0
+    completed_filings=0
+    completed_quarters=set()
+    chunk_size=100
+    # Persist each small chunk immediately. If a later XBRL download fails,
+    # earlier rows remain in Supabase and the next run skips complete pairs.
+    for chunk_start in range(0,len(selected),chunk_size):
+        chunk=selected[chunk_start:chunk_start+chunk_size]
+        chunk_rows=[]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures={pool.submit(process_item,item,security):(symbol,period) for symbol,period,item,security in chunk}
+            for future in as_completed(futures):
+                symbol,period=futures[future]
+                try:
+                    chunk_rows.extend(future.result())
+                    completed_quarters.add(period.isoformat())
+                except Exception as exc:
+                    failures.append((symbol,period.isoformat(),str(exc)[:200]))
+        unique={}
+        for row in chunk_rows:
+            unique[(row["issuer_isin"],row["quarter_end"],row["investor_type"])]=row
+        values=list(unique.values())
+        for start in range(0,len(values),500):
+            batch=values[start:start+500]
+            sb.table("shareholding_disclosures").upsert(
+                batch,on_conflict="issuer_isin,quarter_end,investor_type"
+            ).execute()
+            total_upserted+=len(batch)
+        completed_filings+=len(chunk)
+        print("XBRL_PROGRESS",completed_filings,"/",len(selected),
+              "rows_upserted_this_run",total_upserted,
+              "quarters_seen",len(completed_quarters),
+              "download_failures",len(failures),
+              "last_chunk",chunk_start+1,"-",chunk_start+len(chunk))
     print("IMPORT_RESULT",{"mapped_equities":len(by_symbol),"selected_filings":len(selected),
-      "rows_upserted":len(values),"quarters":sorted({x["quarter_end"] for x in values}),
+      "rows_upserted":total_upserted,"quarters":sorted(completed_quarters),
       "download_failures":len(failures),"failure_sample":failures[:20],"api_window_failures":window_failures})
 
 if __name__=="__main__": main()
