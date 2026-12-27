@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -651,14 +651,71 @@
     }
   }
 
+  function renderPortfolioChanges() {
+    const body=$("#changes-body");if(!body)return;
+    const rows=state.portfolioChangeRows||[];
+    const filter=$("#portfolio-change-filter")?.value||"ALL";
+    const sort=$("#portfolio-change-sort")?.value||"value";
+    const filtered=rows.filter(x=>{
+      const qty=Number(x.net_quantity||0),breadth=Number(x.increased_funds||0)-Number(x.reduced_funds||0);
+      if(filter==="UP")return qty>0;
+      if(filter==="DOWN")return qty<0;
+      if(filter==="BUY_BREADTH")return breadth>0;
+      if(filter==="SELL_BREADTH")return breadth<0;
+      return true;
+    });
+    const score=x=>sort==="quantity"?Math.abs(Number(x.net_quantity||0)):
+      sort==="breadth"?Math.abs(Number(x.increased_funds||0)-Number(x.reduced_funds||0)):
+      Math.abs(Number(x.net_value_inr||0));
+    filtered.sort((a,b)=>score(b)-score(a));
+    body.replaceChildren();
+    if(!filtered.length){
+      emptyRow(body,5,"No stock changes match this filter for the latest monthly report.");
+      drawGroupedBarChart("portfolio-consensus-chart",[],[],{});
+      $("#portfolio-changes-month").textContent="0 stocks";
+      return;
+    }
+    filtered.slice(0,50).forEach(x=>{
+      const security=state.securityByIsin.get(x.isin),name=(security&&(security.security_name||security.issuer_name))||x.security_name||"Tracked stock";
+      const first=cell(name);first.style.fontWeight="800";
+      const value=Number(x.net_value_inr||0)/1e7;
+      const tr=appendRow(body,[
+        first,
+        (x.increased_funds||0)+" up / "+(x.reduced_funds||0)+" down",
+        (Number(x.net_quantity)>0?"+":"")+fmt(x.net_quantity,0),
+        (value>0?"+":"")+fmt(value,1),
+        fmt(x.review_funds,0)+" / "+fmt(x.active_funds,0)
+      ]);
+      tr.className="stock-row";tr.dataset.isin=x.isin;
+      tr.title=(x.review_funds||0)+" fund positions flagged for corporate-action review out of "+(x.active_funds||0)+" funds with movement.";
+    });
+    const positive=filtered.filter(x=>Number(x.net_value_inr||0)>0).sort((a,b)=>Number(b.net_value_inr)-Number(a.net_value_inr)).slice(0,6);
+    const negative=filtered.filter(x=>Number(x.net_value_inr||0)<0).sort((a,b)=>Number(a.net_value_inr)-Number(b.net_value_inr)).slice(0,6);
+    const chartRows=[...positive,...negative];
+    drawGroupedBarChart("portfolio-consensus-chart",chartRows.map(x=>{
+      const sec=state.securityByIsin.get(x.isin);
+      return (sec?.nse_symbol||sec?.security_name||x.security_name||x.isin);
+    }),[
+      {name:"Net change in reported market value",color:"#3978d7",values:chartRows.map(x=>Number(x.net_value_inr||0)/1e7)}
+    ],{height:280,valueFormat:v=>(v>0?"+":"")+fmt(v,0)+" Cr"});
+    $("#portfolio-changes-month").textContent=filtered.length+" stocks";
+    const date=rows[0]?.report_month;
+    $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown. Each fund is counted once per stock/ISIN after duplicate filing lines are combined. Net reported value changes include stock-price movements; review flags identify positions requiring corporate-action checks.";
+  }
+
   function renderPortfolioRows(rows, type) {
-    const body=$(type==="holdings"?"#holdings-body":"#changes-body");body.replaceChildren();
-    if(!rows.length){emptyRow(body,type==="holdings"?3:4,"No data is available for this report month.");return;}
+    if(type==="changes"){
+      state.portfolioChangeRows=rows||[];
+      renderPortfolioChanges();
+      return;
+    }
+    const body=$("#holdings-body");body.replaceChildren();
+    if(!rows.length){emptyRow(body,3,"No data is available for this report month.");return;}
     rows.slice(0,50).forEach(x=>{
       const security=state.securityByIsin.get(x.isin),name=(security&&(security.security_name||security.issuer_name))||x.security_name||"Tracked stock";
       const first=cell(name);first.style.fontWeight="800";
-      const data=type==="holdings"?[first,x.fund_count,fmt(Number(x.market_value_inr||0)/1e7,1)]:[first,(x.increased_funds||0)+" up / "+(x.reduced_funds||0)+" down",fmt(x.net_quantity,0),fmt(Number(x.net_value_inr||0)/1e7,1)];
-      const tr=appendRow(body,data);tr.className="stock-row";tr.dataset.isin=x.isin;
+      const tr=appendRow(body,[first,x.fund_count,fmt(Number(x.market_value_inr||0)/1e7,1)]);
+      tr.className="stock-row";tr.dataset.isin=x.isin;
     });
   }
   function renderNav() {
@@ -883,6 +940,17 @@
     const rows=[["Report month","Row type","Section","Category","Scheme count","Folio count","Funds mobilized INR Cr","Redemptions INR Cr","Net flows INR Cr","Month-end net AUM INR Cr","Monthly average AUM INR Cr","Source URL"]];
     state.monthlyCategoryAum.forEach(x=>rows.push([x.report_month,x.row_type,x.section_name,x.group_name,x.scheme_count,x.folio_count,x.funds_mobilized_inr_cr,x.redemptions_inr_cr,x.net_flows_inr_cr,x.net_aum_inr_cr,x.monthly_aaum_inr_cr,x.source_url]));
     downloadCsv("AMFI_monthly_category_AUM_and_flows.csv",rows);
+  });
+  $("#portfolio-change-sort")?.addEventListener("change",renderPortfolioChanges);
+  $("#portfolio-change-filter")?.addEventListener("change",renderPortfolioChanges);
+  $("#portfolio-changes-export")?.addEventListener("click",()=>{
+    if(!state.portfolioChangeRows.length)return;
+    const rows=[["Report month","Company","ISIN","Funds increased / entered","Funds reduced / exited","Net quantity change","Net reported value change INR","Funds flagged for review","Active funds"]];
+    state.portfolioChangeRows.forEach(x=>{
+      const security=state.securityByIsin.get(x.isin);
+      rows.push([x.report_month,security?.security_name||x.security_name,x.isin,x.increased_funds,x.reduced_funds,x.net_quantity,x.net_value_inr,x.review_funds,x.active_funds]);
+    });
+    downloadCsv("Top100_monthly_stock_consensus.csv",rows);
   });
   $("#stock-export")?.addEventListener("click",()=>{
     if(!state.selectedStock||!state.stockHistoryRows.length)return;
