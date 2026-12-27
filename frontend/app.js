@@ -804,7 +804,7 @@
     const isAum=page==="aum",isFlows=page==="flows",isMethodology=page==="methodology";
     const needFunds=isHome||isFunds||isPortfolios;
     const needNavs=isFunds;
-    const needSecurities=isStocks||isFunds||isScreeners||isPortfolios;
+    const needSecurities=isStocks||isFunds||isPortfolios;
     const needOwnership=isHome||isStocks||isScreeners;
     const needChanges=isScreeners;
     const needFlows=isHome||isFlows;
@@ -1056,7 +1056,7 @@
   }
   $("#screener-body")?.addEventListener("click",e=>{
     const tr=e.target.closest("tr[data-isin]");
-    if(tr)openStockResearch(state.securities.find(x=>x.isin===tr.dataset.isin));
+    if(tr)openStockResearch(state.securities.find(x=>x.isin===tr.dataset.isin)||{isin:tr.dataset.isin});
   });
   ["#holdings-body","#changes-body","#fund-positions-body","#fund-changes-body"].forEach(id=>$(id)?.addEventListener("click",e=>{
     const tr=e.target.closest("tr[data-isin]");
