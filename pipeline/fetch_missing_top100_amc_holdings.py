@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import time
 from collections import defaultdict
 from datetime import date
+from urllib.parse import urljoin, urlparse
 
 from supabase import create_client
 from portfolio.amcs import registry
@@ -54,6 +56,356 @@ def norm(value):
         " ", value,
     )
     return re.sub(r"[^a-z0-9]+", "", value)
+
+
+MONTH_NAMES = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+MONTH_FIELDS = ["JanUrl", "FebUrl", "MarUrl", "AprUrl", "MayUrl", "JunUrl",
+                "JulUrl", "AugUrl", "SepUrl", "OctUrl", "NovUrl", "DecUrl"]
+
+
+def period_from_text(value):
+    value = str(value or "")
+    m = re.search(r"\b(20\d{2})[-/](0[1-9]|1[0-2])\b", value)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    m = re.search(r"\b\d{1,2}[\s,_-]+([A-Za-z]{3,9})[\s,._-]+(20\d{2})\b", value)
+    if m:
+        month = MONTH_NAMES.get(m.group(1).lower())
+        if month:
+            return f"{m.group(2)}-{month:02d}"
+    m = re.search(r"\b([A-Za-z]{3,9})[\s,_-]+\d{1,2}[,\s_-]+(20\d{2})\b", value)
+    if m:
+        month = MONTH_NAMES.get(m.group(1).lower())
+        if month:
+            return f"{m.group(2)}-{month:02d}"
+    return None
+
+
+def target_tokens(funds):
+    out = {}
+    for fund in funds:
+        key = norm(fund["scheme_name"])
+        out[fund["id"]] = {key, *(norm(x) for x in SCHEME_ALIASES.get(key, []))}
+    return out
+
+
+def text_matches_fund(value, fund, tokens_by_fund=None):
+    candidate = norm(value)
+    if tokens_by_fund is None:
+        key = norm(fund["scheme_name"])
+        tokens = {key, *(norm(x) for x in SCHEME_ALIASES.get(key, []))}
+    else:
+        tokens = tokens_by_fund[fund["id"]]
+    return any(token and token in candidate for token in tokens)
+
+
+def _filename_from_url(url):
+    return urlparse(url).path.rsplit("/", 1)[-1] or "portfolio.xlsx"
+
+
+def discover_invesco_disclosures(sess, funds, periods):
+    base = "https://invescomutualfund.com"
+    page_ref = f"{base}/literature-and-form?tab=Complete"
+    api_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": page_ref,
+    }
+    download_headers = {**api_headers, "Accept": "*/*"}
+    response = sess.get(f"{base}/api/ClassificationCompleteMonthlyHoldings?page=Holding",
+                        headers=api_headers, timeout=60)
+    response.raise_for_status()
+    classifications = response.json()
+    if not isinstance(classifications, list):
+        raise ValueError("Invesco classification API did not return a list")
+    classes = [str(x.get("FunClassificationValue") or "").strip()
+               for x in classifications if isinstance(x, dict)]
+    classes = [x for x in classes if x and x.lower() != "select"]
+    years = sorted({p[:4] for p in periods})
+    found, seen = [], set()
+    for year in years:
+        year_periods = sorted(p for p in periods if p.startswith(year + "-"))
+        for classification in classes:
+            r = sess.get(f"{base}/api/CompleteMonthlyHoldings",
+                         params={"year": year, "classification": classification},
+                         headers=api_headers, timeout=60)
+            if r.status_code != 200:
+                continue
+            rows = r.json()
+            if not isinstance(rows, list):
+                continue
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                scheme = str(row.get("Name") or "").strip()
+                if not any(text_matches_fund(scheme, fund) for fund in funds):
+                    continue
+                for period in year_periods:
+                    url = str(row.get(MONTH_FIELDS[int(period[5:]) - 1]) or "").strip()
+                    if not url or "sample-file" in url.lower():
+                        continue
+                    url = urljoin(base + "/", url)
+                    if url in seen:
+                        continue
+                    seen.add(url)
+                    found.append(Disclosure(
+                        amc="invesco", period=period, url=url,
+                        filename=_filename_from_url(url), scheme=scheme,
+                        headers=download_headers,
+                    ))
+    print("AMC_CUSTOM_DISCOVERY", "invesco", "files", len(found))
+    return found
+
+
+def discover_bandhan_disclosures(sess, funds, periods):
+    base = "https://cmsnew.bandhanmutual.com"
+    api = f"{base}/wp-json/finance-api/v1/posts/monthly-portfolios"
+    referer = "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly"
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json, text/plain, */*",
+               "Referer": referer}
+    download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
+    found, seen, found_pairs = [], set(), set()
+    target_pairs = {(f["id"], p) for f in funds for p in f["missing_periods"]}
+    no_growth = 0
+    for page in range(1, 101):
+        r = sess.get(api, params={"page": page, "per_page": 100}, headers=headers, timeout=90)
+        r.raise_for_status()
+        payload = r.json()
+        rows = payload.get("data") if isinstance(payload, dict) else []
+        if not isinstance(rows, list) or not rows:
+            break
+        before = len(found)
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            title = str(row.get("title") or "")
+            acf = row.get("acf_fields") or row.get("acf") or {}
+            files = (acf.get("disclosure_files") or acf.get("files") or []) if isinstance(acf, dict) else []
+            if not isinstance(files, list):
+                continue
+            for item in files:
+                if not isinstance(item, dict):
+                    continue
+                link = item.get("document_link") or {}
+                url = (link.get("url") if isinstance(link, dict) else None) or item.get("url") or ""
+                url = str(url).strip()
+                if not url:
+                    continue
+                docname = str(item.get("document_name") or item.get("name") or "")
+                period = period_from_text(title + " " + docname + " " + url)
+                if period not in periods:
+                    continue
+                matched = [f for f in funds if text_matches_fund(title + " " + docname + " " + url, f)]
+                if not matched:
+                    continue
+                url = urljoin(base + "/", url)
+                if url not in seen:
+                    seen.add(url)
+                    scheme = docname if docname else title
+                    found.append(Disclosure(
+                        amc="bandhan", period=period, url=url,
+                        filename=_filename_from_url(url), scheme=scheme,
+                        headers=download_headers,
+                    ))
+                for fund in matched:
+                    found_pairs.add((fund["id"], period))
+        no_growth = no_growth + 1 if len(found) == before else 0
+        if target_pairs.issubset(found_pairs) or no_growth >= 12:
+            break
+    print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
+          "covered_fund_months", len(found_pairs), "target_fund_months", len(target_pairs))
+    return found
+
+
+def discover_boi_disclosures(sess, periods):
+    base = "https://www.boimf.in"
+    api = f"{base}/AjaxService.asmx/GetDocuments"
+    referer = f"{base}/investor-corner"
+    payload = {
+        "pagno": 0, "category": None, "fromDate": None, "toDate": None,
+        "LibraryName": "InvestorCorner", "folderName": "MONTHLY PORTFOLIO",
+        "CategoryValue": "no",
+    }
+    headers = {
+        "User-Agent": "Mozilla/5.0",
+        "Content-Type": "application/json;charset=UTF-8",
+        "Accept": "application/json, */*",
+        "Origin": base,
+        "Referer": referer,
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
+    r = sess.post(api, data=json.dumps(payload), headers=headers, timeout=120)
+    r.raise_for_status()
+    outer = r.json()
+    inner = json.loads(outer.get("d") or "{}") if isinstance(outer, dict) else {}
+    docs = inner.get("Documents") if isinstance(inner, dict) else []
+    found = []
+    for row in docs if isinstance(docs, list) else []:
+        if not isinstance(row, dict):
+            continue
+        period = period_from_text(row.get("DocName") or "")
+        url = str(row.get("FolderUrl") or "").strip()
+        if period not in periods or not url:
+            continue
+        url = urljoin(base + "/", url)
+        found.append(Disclosure(
+            amc="boi", period=period, url=url,
+            filename=_filename_from_url(url), scheme="",
+            headers=download_headers,
+        ))
+    print("AMC_CUSTOM_DISCOVERY", "boi", "files", len(found),
+          "requested_months", len(periods))
+    return found
+
+
+def _kotak_api_list(obj):
+    if isinstance(obj, list):
+        return obj
+    if not isinstance(obj, dict):
+        return []
+    for key in ("data", "Data", "result", "Result", "response", "Response", "body", "Body"):
+        if key in obj and obj[key] is not obj:
+            found = _kotak_api_list(obj[key])
+            if found:
+                return found
+    for key in ("subHeaderList", "SubHeaderList", "list", "List", "items", "Items",
+                "rows", "Rows", "records", "Records", "content", "Content"):
+        if isinstance(obj.get(key), list):
+            return obj[key]
+    return []
+
+
+def _kotak_child_ids(item):
+    if not isinstance(item, dict):
+        return []
+    out = []
+    for key in ("subHeaderId", "SubHeaderId", "subheaderId", "childSubHeaderId",
+                "ChildSubHeaderId", "navigationId", "NavigationId"):
+        value = item.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            out.append(value)
+        elif isinstance(value, str) and value.strip().isdigit() and int(value.strip()) > 0:
+            out.append(int(value.strip()))
+    return list(dict.fromkeys(out))
+
+
+def _kotak_url(value):
+    value = str(value or "").strip()
+    if value.startswith("//"):
+        value = "https:" + value
+    if not re.search(r"\.(xlsx|xls)(?:\?|$|#)", value, re.I):
+        return None
+    if value.startswith("http://") or value.startswith("https://"):
+        return value
+    if value.startswith("FAD/") or value.startswith("FormsDownloads/"):
+        return urljoin("https://vatseelabs-s3.kotakmf.com/", value.lstrip("/"))
+    if value.startswith("/"):
+        return urljoin("https://www.kotakmf.com/", value.lstrip("/"))
+    return urljoin("https://vatseelabs-s3.kotakmf.com/", value.lstrip("/"))
+
+
+def discover_kotak_disclosures(sess, funds, periods):
+    api_base = "https://java17vlbapi.kotakmf.com/kotakapi/forms/user/v1"
+    page_url = "https://www.kotakmf.com/Information/statutory-disclosure"
+    api_headers = {
+        "sec-ch-ua-platform": '"Android"',
+        "Authorization": "decrypted",
+        "sec-ch-ua": '"Not:A-Brand";v="99", "Google Chrome";v="145", "Chromium";v="145"',
+        "sec-ch-ua-mobile": "?1",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) "
+                      "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "Origin": "https://www.kotakmf.com",
+        "Referer": page_url,
+    }
+    download_headers = {"User-Agent": api_headers["User-Agent"], "Accept": "*/*",
+                        "Referer": page_url, "Authorization": "decrypted"}
+    found, seen_urls, visited = [], set(), set()
+    target_pairs = {(f["id"], p) for f in funds for p in f["missing_periods"]}
+    found_pairs = set()
+    page_size = 50
+
+    def collect(obj):
+        if isinstance(obj, dict):
+            parts = [obj.get(k) for k in ("subHeaderTitle", "headerTitle", "description",
+                                           "fileName", "content", "title", "name")]
+            blob = " ".join(str(x) for x in parts if x)
+            content = obj.get("content")
+            candidates = []
+            if isinstance(content, str) and re.search(r"\.(xlsx|xls)(?:\?|$|#)", content, re.I):
+                candidates.append(content)
+            for key, value in obj.items():
+                if isinstance(value, str) and key not in ("content", "fileName", "file_name"):
+                    if re.search(r"\.(xlsx|xls)(?:\?|$|#)", value, re.I):
+                        candidates.append(value)
+                elif isinstance(value, (dict, list)):
+                    collect(value)
+            for raw_url in candidates:
+                url = _kotak_url(raw_url)
+                if not url:
+                    continue
+                period = period_from_text(blob + " " + raw_url)
+                if period not in periods or "fortnightly" in (blob + " " + raw_url).lower():
+                    continue
+                matched = [f for f in funds if text_matches_fund(blob + " " + raw_url, f)]
+                if not matched or url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                found.append(Disclosure(
+                    amc="kotak", period=period, url=url,
+                    filename=_filename_from_url(url), scheme=blob or raw_url,
+                    headers=download_headers,
+                ))
+                for fund in matched:
+                    found_pairs.add((fund["id"], period))
+        elif isinstance(obj, list):
+            for item in obj:
+                collect(item)
+
+    def load_parent(parent_id, depth):
+        if parent_id in visited or depth > 10:
+            return
+        visited.add(parent_id)
+        for page_number in range(1, 121):
+            params = {"option": 51, "pagination": 1, "pageSize": page_size, "pageNumber": page_number}
+            r = sess.get(f"{api_base}/getsubheaderList/{parent_id}", params=params,
+                         headers=api_headers, timeout=120)
+            r.raise_for_status()
+            payload = r.json()
+            collect(payload)
+            items = _kotak_api_list(payload)
+            if depth < 10:
+                for item in items:
+                    for child_id in _kotak_child_ids(item):
+                        if child_id != parent_id:
+                            load_parent(child_id, depth + 1)
+            if not items or len(items) < page_size or target_pairs.issubset(found_pairs):
+                break
+
+    load_parent(417, 0)
+    print("AMC_CUSTOM_DISCOVERY", "kotak", "files", len(found),
+          "covered_fund_months", len(found_pairs), "target_fund_months", len(target_pairs))
+    return found
+
+
+def discover_custom_disclosures(slug, sess, funds, periods):
+    if slug == "invesco":
+        return discover_invesco_disclosures(sess, funds, periods)
+    if slug == "bandhan":
+        return discover_bandhan_disclosures(sess, funds, periods)
+    if slug == "boi":
+        return discover_boi_disclosures(sess, periods)
+    if slug == "kotak":
+        return discover_kotak_disclosures(sess, funds, periods)
+    return None
 
 
 def missing_funds_and_periods(client):
@@ -132,19 +484,21 @@ def main():
         sess = session(getattr(mod, "IMPERSONATE", None))
         alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
 
+        custom_disclosures = discover_custom_disclosures(slug, sess, funds, needed_periods)
+        disclosures = list(custom_disclosures or [])
         manifest_path = os.path.join(upstream_dir, "portfolio", "manifest", slug + ".csv")
-        disclosures = []
-        if os.path.exists(manifest_path):
-            with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
-                for row in csv.DictReader(fh):
-                    period = (row.get("period") or "").strip()
-                    url = (row.get("url") or "").strip()
-                    if period in needed_periods and url:
-                        filename = (row.get("filename") or "").strip() or os.path.basename(url.split("?", 1)[0])
-                        disclosures.append(Disclosure(
-                            amc=slug, period=period, url=url, filename=filename,
-                            scheme=(row.get("scheme") or "").strip(),
-                        ))
+        if custom_disclosures is None or not disclosures:
+            if os.path.exists(manifest_path):
+                with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
+                    for row in csv.DictReader(fh):
+                        period = (row.get("period") or "").strip()
+                        url = (row.get("url") or "").strip()
+                        if period in needed_periods and url:
+                            filename = (row.get("filename") or "").strip() or os.path.basename(url.split("?", 1)[0])
+                            disclosures.append(Disclosure(
+                                amc=slug, period=period, url=url, filename=filename,
+                                scheme=(row.get("scheme") or "").strip(),
+                            ))
 
         def is_category_file(disclosure):
             descriptor = norm((getattr(disclosure, "scheme", "") or "") + " " + (getattr(disclosure, "filename", "") or ""))
@@ -182,24 +536,15 @@ def main():
             for period in fund["missing_periods"]
         } - covered_pairs(disclosures)
 
-        force_live = slug in {"bandhan", "boi", "kotak"}
-        if uncovered_pairs or force_live:
+        if uncovered_pairs and slug != "invesco":
             try:
-                live_periods = (
-                    {period for fund in funds for period in fund["missing_periods"]}
-                    if force_live else {period for _, period in uncovered_pairs}
-                )
+                live_periods = {period for _, period in uncovered_pairs}
                 live = [d for d in mod.list_disclosures(sess) if d.period in live_periods]
-                if slug in {"bandhan", "boi", "kotak"}:
-                    # These adapters expose archive entries not fully represented
-                    # in the committed manifest; parse all files for missing months.
-                    disclosures.extend(live)
-                else:
-                    disclosures.extend(
-                        d for d in live
-                        if any(d.period == period and covers_fund(d, fund)
-                               for fund in funds for period in fund["missing_periods"])
-                    )
+                disclosures.extend(
+                    d for d in live
+                    if any(d.period == period and covers_fund(d, fund)
+                           for fund in funds for period in fund["missing_periods"])
+                )
                 print("AMC_LIVE_FALLBACK", slug, "files", len(live), "periods", len(live_periods))
             except Exception as exc:
                 print("AMC_DISCOVERY_FAILED", slug, str(exc)[:300])
@@ -240,13 +585,13 @@ def main():
             local_alt = session("chrome")
             headers = dict(getattr(disclosure, "headers", None) or {})
             if slug == "invesco":
-                site = "https://www.invescomutualfund.com/"
-                headers.setdefault("Referer", site)
+                site = "https://invescomutualfund.com/"
+                headers.setdefault("Referer", site + "literature-and-form?tab=Complete")
                 headers.setdefault("Origin", site.rstrip("/"))
-                # Warm the AMC site first so document-host cookies are available.
+                # Warm the current non-www Sitefinity host before file downloads.
                 for client_session in (local_session, local_alt):
                     try:
-                        client_session.get(site, timeout=30)
+                        client_session.get(site + "literature-and-form?tab=Complete", timeout=30)
                     except Exception:
                         pass
             response = local_session.request(
