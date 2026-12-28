@@ -214,3 +214,12 @@ th{font-size:10px;letter-spacing:.35px}
 .data-health-table-card td a:hover{text-decoration:underline}
 @media(max-width:850px){.data-health-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.data-health-header{align-items:flex-start;flex-direction:column}.data-health-refresh{white-space:normal}}
 @media(max-width:520px){.data-health-panel{padding:12px}.data-health-kpi{padding:11px}.data-health-kpi strong{font-size:18px}.data-health-kpi span{font-size:9px}.data-health-kpi small{font-size:9px}}
+
+/* Click-to-expand explanation for historical AMC holdings coverage */
+.data-health-table-card tr.health-clickable{cursor:pointer}
+.data-health-table-card tr.health-clickable:hover{background:var(--surface-soft,#f5f8fc)}
+.data-health-table-card tr.health-clickable td:first-child::after{content:"  ⓘ";color:var(--blue);font-weight:800}
+.data-health-table-card tr.health-clickable[aria-expanded="true"]{background:#eef5ff}
+.data-health-table-card .health-explanation-row td{white-space:normal;background:#f5f8fc;padding:16px 18px;border-left:3px solid var(--blue)}
+.data-health-table-card .health-explanation-row strong{display:block;margin-bottom:5px;color:var(--ink,#17243a)}
+.data-health-table-card .health-explanation-row p{margin:0;max-width:1050px;line-height:1.65;color:var(--muted,#586579)}
