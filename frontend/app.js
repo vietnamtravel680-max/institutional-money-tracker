@@ -80,9 +80,11 @@
   function axisTickLabel(label,mode) {
     return mode==="day"?axisDayLabel(label):axisMonthLabel(label);
   }
-  function axisMarks(labels) {
-    if(labels.length<=12)return labels.map((_,i)=>i);
-    const tickCount=8;
+  function axisMarks(labels, mode) {
+    // Keep month/year axes readable and use fewer, full day-month-year ticks
+    // on dense daily histories. First and last observations are always shown.
+    const tickCount=mode==="day"?6:8;
+    if(labels.length<=tickCount)return labels.map((_,i)=>i);
     return [...new Set(Array.from({length:tickCount},(_,i)=>Math.round(i*(labels.length-1)/(tickCount-1))))];
   }
   function drawGroupedBarChart(id, labels, series, options={}) {
@@ -109,7 +111,7 @@
       bar.append(svgEl("title",{},axisTickLabel(label,options.axisMode)+" · "+s.name+": "+(options.valueFormat?options.valueFormat(v):fmt(v,2))));
       svg.append(bar);
     }));
-    axisMarks(labels).forEach(i=>svg.append(svgEl("text",{x:L+i*groupW+groupW/2,y:H-13,"text-anchor":"middle",class:"axis-text"},axisTickLabel(labels[i],options.axisMode))));
+    axisMarks(labels,options.axisMode).forEach(i=>svg.append(svgEl("text",{x:L+i*groupW+groupW/2,y:H-13,"text-anchor":"middle",class:"axis-text"},axisTickLabel(labels[i],options.axisMode))));
   }
 
   function drawLineChart(id, labels, series, options={}) {

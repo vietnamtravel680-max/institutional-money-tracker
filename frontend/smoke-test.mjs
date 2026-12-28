@@ -86,6 +86,9 @@ try {
       changeBars:document.querySelectorAll("#stock-change-chart rect.bar-mark").length,
       fundMonthlyBars:document.querySelectorAll("#stock-fund-chart rect.bar-mark").length,
       investorTabs:document.querySelectorAll("[data-owner-view]").length,
+      ownershipAxisTicks:Array.from(document.querySelectorAll("#stock-ownership-chart text.axis-text")).map(x=>x.textContent),
+      valueAxisTicks:Array.from(document.querySelectorAll("#stock-value-chart text.axis-text")).map(x=>x.textContent),
+      holdingAmountLines:document.querySelectorAll("#stock-fund-chart path.series-line").length,
       fiiValue:read("#stock-fii-value"),
       diiValue:read("#stock-dii-value"),
       mfValue:read("#stock-mf-value"),
@@ -94,6 +97,10 @@ try {
   });
   if(stockMetrics.historyRows < 2 || stockMetrics.investorTabs !== 4) throw new Error("Stock history or investor controls did not load.");
   if(stockMetrics.shareValueBars < 2 || stockMetrics.changeBars < 2) throw new Error("Stock value/change bars are missing.");
+  if(stockMetrics.holdingAmountLines!==0) throw new Error("Holding amount must be shown as bars, not a line.");
+  const validMonthTicks=ticks=>ticks.length>=4 && ticks.every(x=>/^[A-Z][a-z]{2} '[0-9]{2}$/.test(x));
+  if(!validMonthTicks(stockMetrics.ownershipAxisTicks) || !validMonthTicks(stockMetrics.valueAxisTicks))
+    throw new Error("Stock chart x-axis month/year labels are missing or inconsistent.");
   if(stockMetrics.fundMonthlyBars < 12) throw new Error("Monthly mutual-fund exposure bars are missing.");
   if(!stockMetrics.fiiValue || stockMetrics.fiiValue==="—" || !stockMetrics.diiValue || stockMetrics.diiValue==="—") throw new Error("Stock-level INR position values missing.");
 
