@@ -40,7 +40,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Supabase and parser dependencies
-        run: pip install -r pipeline/requirements.txt
+        run: pip install -r pipeline/requirements.lock
       - name: Check both latest portfolio months for tracked fallback-AMC funds
         id: preflight
         env:
@@ -52,7 +52,7 @@ jobs:
         if: steps.preflight.outputs.needed == 'true'
         run: |
           git clone --depth 1 https://github.com/captn3m0/india-mutual-funds-info.git /tmp/india-mf
-          pip install -e /tmp/india-mf
+          pip install -e /tmp/india-mf --no-deps
       - name: Fetch and parse only relevant 360 ONE, Bandhan and HSBC disclosures
         if: steps.preflight.outputs.needed == 'true'
         env:

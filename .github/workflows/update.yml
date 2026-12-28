@@ -30,7 +30,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install -r pipeline/requirements.txt
+        run: pip install -r pipeline/requirements.lock
 
       - name: Import daily AMFI NAV history
         env:

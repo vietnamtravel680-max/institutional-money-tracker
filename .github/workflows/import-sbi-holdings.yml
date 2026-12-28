@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dependencies
-        run: pip install -r pipeline/requirements.txt openpyxl
+        run: pip install -r pipeline/requirements.lock
       - name: Import official SBI monthly holdings
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

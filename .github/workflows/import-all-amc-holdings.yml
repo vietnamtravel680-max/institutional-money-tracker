@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - name: Install pipeline dependencies
-        run: pip install -r pipeline/requirements.txt zstandard
+        run: pip install -r pipeline/requirements.lock
       - name: Import latest 36 months for dynamically ranked Top 100
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

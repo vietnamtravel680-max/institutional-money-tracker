@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - name: Install dependencies
-        run: pip install -r pipeline/requirements.txt openpyxl
+        run: pip install -r pipeline/requirements.lock
       - name: Backfill official HDFC monthly holdings
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install pipeline dependencies
-        run: pip install -r pipeline/requirements.txt zstandard
+        run: pip install -r pipeline/requirements.lock
       - name: Backfill all available missing Top 100 fund-month pairs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

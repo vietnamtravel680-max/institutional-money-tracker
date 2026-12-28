@@ -34,12 +34,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pipeline dependencies
-        run: pip install -r pipeline/requirements.txt zstandard
+        run: pip install -r pipeline/requirements.lock
       - name: Clone official AMC portfolio parser adapters
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/captn3m0/india-mutual-funds-info.git /tmp/india-mf
           git -C /tmp/india-mf sparse-checkout set src portfolio/manifest
-          pip install -e /tmp/india-mf
+          pip install -e /tmp/india-mf --no-deps
       - name: Compile historical backfill scripts
         run: python -m py_compile pipeline/fetch_missing_top100_amc_holdings.py pipeline/import_missing_top100_amc_holdings.py
       - name: Fetch only missing Top 100 AMC fund/month disclosures
