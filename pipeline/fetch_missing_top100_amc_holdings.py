@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 from datetime import date
-from urllib.parse import urlencode, urljoin, urlparse, urlunparse
+from urllib.parse import quote, urlencode, urljoin, urlparse, urlunparse
 from urllib.request import Request, urlopen
 from disclosure_date import extract_dates, extract_year_month
 
@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v20"
+PARSER = "amc-official-adapter-gap-backfill-v21"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -184,14 +184,17 @@ def discover_invesco_disclosures(sess, funds, periods):
                 filename = f"invesco_factsheet_{period}.pdf"
             disclosure = Disclosure(
                 amc="invesco", period=period, url=url,
-                filename=f"invesco_factsheet_{period}.txt", scheme="",
+                filename=filename, scheme="",
                 headers={"User-Agent": headers["User-Agent"],
-                         "Accept": "text/plain,*/*",
-                         "X-Engine": "direct"},
+                         "Accept": "application/pdf,*/*"},
             )
-            # Jina Reader converts the publicly indexed official PDF into
-            # machine-readable Markdown when Invesco's CDN blocks CI downloads.
-            disclosure.download_url = "https://r.jina.ai/" + url
+            encoded_url = quote(url, safe="")
+            disclosure.download_urls = [
+                f"https://api.allorigins.win/raw?url={encoded_url}",
+                f"https://corsproxy.io/?url={encoded_url}",
+                f"https://api.codetabs.com/v1/proxy?quest={encoded_url}",
+                url,
+            ]
             found_by_period[period] = disclosure
 
         print("INVESCO_FACTSHEET_INDEX", page_url,
@@ -1292,34 +1295,37 @@ def main():
                     request = Request(disclosure.url, headers=headers, method=disclosure.method)
                     with urlopen(request, timeout=45) as response:
                         body = response.read()
-            elif canara_pdf or invesco_pdf or invesco_text:
-                request_url = (
-                    getattr(disclosure, "download_url", disclosure.url)
-                    if invesco_text else disclosure.url
-                )
-                if invesco_text:
-                    timeout = 45
-                    request = Request(request_url, headers=headers, method="GET")
+            elif invesco_pdf:
+                body = None
+                last_error = None
+                for download_url in getattr(disclosure, "download_urls", [disclosure.url]):
                     try:
-                        with urlopen(request, timeout=timeout) as response:
-                            body = response.read()
-                    except Exception:
-                        # Retry through Jina's browser renderer over HTTP/1.1.
-                        browser_headers = {**headers, "X-Engine": "cf-browser-rendering"}
-                        request = Request(request_url, headers=browser_headers, method="GET")
-                        with urlopen(request, timeout=timeout) as response:
-                            body = response.read()
-                    if len(body) < 512:
-                        raise ValueError(f"Jina Reader returned too little text ({len(body)} bytes)")
-                else:
-                    local_session = session("chrome")
-                    response = local_session.get(disclosure.url, headers=headers, timeout=60)
-                    if response.status_code == 403:
-                        response = sess.get(disclosure.url, headers=headers, timeout=60)
-                    response.raise_for_status()
-                    body = response.content
-                    if (canara_pdf or invesco_pdf) and body[:5] != b"%PDF-":
-                        raise ValueError(f"not a PDF disclosure ({len(body)} bytes)")
+                        request_headers = {
+                            **headers, "User-Agent": headers.get("User-Agent", "Mozilla/5.0"),
+                            "Accept": "application/pdf,*/*",
+                        }
+                        request = Request(download_url, headers=request_headers, method="GET")
+                        with urlopen(request, timeout=35) as response:
+                            candidate = response.read()
+                        if len(candidate) < 512 or candidate[:5] != b"%PDF-":
+                            raise ValueError(f"proxy returned non-PDF content ({len(candidate)} bytes)")
+                        body = candidate
+                        break
+                    except Exception as exc:
+                        last_error = exc
+                        print("INVESCO_PROXY_FAILED", disclosure.period,
+                              download_url.split("?", 1)[0], str(exc)[:110])
+                if body is None:
+                    raise ValueError(f"all Invesco PDF routes failed: {last_error}")
+            elif canara_pdf:
+                local_session = session("chrome")
+                response = local_session.get(disclosure.url, headers=headers, timeout=60)
+                if response.status_code == 403:
+                    response = sess.get(disclosure.url, headers=headers, timeout=60)
+                response.raise_for_status()
+                body = response.content
+                if body[:5] != b"%PDF-":
+                    raise ValueError(f"not a PDF disclosure ({len(body)} bytes)")
             else:
                 local_session = sess if slug == "boi" else session(getattr(mod, "IMPERSONATE", None))
                 local_alt = session("chrome")
@@ -1376,10 +1382,6 @@ def main():
                 )
             elif invesco_pdf:
                 parsed = parse_invesco_factsheet_pdf(
-                    body, disclosure.period, funds, disclosure.filename
-                )
-            elif invesco_text:
-                parsed = parse_invesco_factsheet_text(
                     body, disclosure.period, funds, disclosure.filename
                 )
             else:
