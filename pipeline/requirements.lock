@@ -19,7 +19,7 @@ lxml==6.2.1
 msoffcrypto-tool==6.1.2
 multidict==7.3.0
 numpy==2.4.6
-pypdf==5.1.0
+pypdf==7.4.2
 olefile==0.47
 openpyxl==3.1.5
 packaging==26.4

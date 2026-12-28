@@ -10,6 +10,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import time
+import traceback
 from collections import defaultdict
 from datetime import date
 from urllib.parse import urlencode, urljoin, urlparse
@@ -18,12 +19,12 @@ from disclosure_date import extract_dates, extract_year_month
 
 from supabase import create_client
 from portfolio.amcs import registry
-from portfolio.base import session, month_end, parse_date, Disclosure
+from portfolio.base import session, month_end, parse_date, parse_period, Disclosure
 from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v9"
+PARSER = "amc-official-adapter-gap-backfill-v10"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -238,141 +239,83 @@ def discover_invesco_disclosures(sess, funds, periods):
 
 
 def discover_bandhan_disclosures(sess, funds, periods):
-    """Use the complete public CMS monthly catalogue for only missing months."""
-    base = "https://cmsnew.bandhanmutual.com"
-    api = f"{base}/wp-json/finance-api/v1/posts/monthly-portfolios"
+    """Use Bandhan's actual scheme-portfolios and monthly-portfolio APIs."""
+    from portfolio.amcs import bandhan as bandhan_mod
+    from portfolio.base import MONTHS, parse_period
+
+    base = "https://cmsnew.bandhanmutual.com/wp-json/finance-api/v1/posts"
     referer = "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly"
-    headers = {
+    download_headers = {
         "User-Agent": "Mozilla/5.0",
-        "Accept": "application/json, text/plain, */*",
+        "Accept": "*/*",
         "Referer": referer,
     }
-    download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
-    found, seen_ids = [], set()
-    counts = defaultdict(int)
-    no_growth_pages = 0
     target_months = set(periods)
-    for page in range(1, 61):
-        try:
-            response = sess.get(
-                api, params={"page": page, "per_page": 100},
-                headers=headers, timeout=20,
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except Exception as exc:
-            print("BANDHAN_CMS_PAGE_FAILED", page, str(exc)[:180])
-            break
-        rows = payload.get("data") if isinstance(payload, dict) else []
-        if not isinstance(rows, list) or not rows:
-            break
-        before = dict(counts)
-        for row in rows:
-            if not isinstance(row, dict):
+    found, seen = [], set()
+    scheme_counts = defaultdict(int)
+
+    # Per-scheme historical archive (September 2021 through December 2024).
+    try:
+        for disclosure in bandhan_mod._scheme_files(sess):
+            if disclosure.period not in target_months or disclosure.url in seen:
                 continue
-            acf = row.get("acf_fields") or row.get("acf") or {}
+            seen.add(disclosure.url)
+            disclosure.headers = download_headers
+            if not disclosure.filename or not re.search(r"\.(xlsx?|xlsm)$", disclosure.filename, re.I):
+                disclosure.filename = _filename_from_url(disclosure.url) or (
+                    f"bandhan_{disclosure.period}_{len(found)}.xlsx"
+                )
+            found.append(disclosure)
+            scheme_counts[disclosure.period] += 1
+    except Exception as exc:
+        print("BANDHAN_SCHEME_ARCHIVE_FAILED", str(exc)[:200])
+
+    # The monthly-portfolio endpoint carries the newer months and any older
+    # month not fully represented by the per-scheme archive.
+    covered = {p for p, n in scheme_counts.items() if n >= 30}
+    monthly_counts = defaultdict(int)
+    try:
+        for post in bandhan_mod._posts(sess, "monthly-portfolio"):
+            acf = post.get("acf_fields") or {}
             if not isinstance(acf, dict):
                 continue
-            files = acf.get("disclosure_files") or acf.get("files") or []
-            if not isinstance(files, list) or not files:
-                continue
-            first = files[0]
-            if not isinstance(first, dict):
-                continue
-            link = first.get("document_link") or {}
-            raw_url = (link.get("url") if isinstance(link, dict) else None) or first.get("url") or ""
-            raw_url = str(raw_url).strip()
-            if not raw_url:
-                continue
-            title = str(row.get("title") or "")
-            dates = extract_dates(title, raw_url)
-            if dates:
-                period = f"{dates[0].year:04d}-{dates[0].month:02d}"
-            else:
-                year_month = extract_year_month(title, raw_url)
-                period = f"{year_month[0]:04d}-{year_month[1]:02d}" if year_month else None
-            if period not in target_months:
-                continue
-            url = urljoin(base + "/", raw_url)
-            if not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", urlparse(url).path, re.I):
-                continue
-            row_id = row.get("id")
-            if row_id is not None and row_id in seen_ids:
-                continue
-            if row_id is not None:
-                seen_ids.add(row_id)
-            counts[period] += 1
-            found.append(Disclosure(
-                amc="bandhan", period=period, url=url,
-                filename=_filename_from_url(url) or f"bandhan_{period}_{row_id}.xlsx",
-                scheme=title, headers=download_headers,
-            ))
-        no_growth_pages = no_growth_pages + 1 if dict(counts) == before else 0
-        print("BANDHAN_PAGE_PROGRESS", page, dict(sorted(counts.items())), flush=True)
-        if all(counts[p] >= 70 for p in target_months) or no_growth_pages >= 8:
-            break
-    # Older Bandhan month-end packs are exposed on a separate fortnightly API.
-    missing_months = {p for p in target_months if counts[p] < 70}
-    if missing_months:
-        fortnightly_api = f"{base}/wp-json/finance-api/v1/posts/fortnightly"
-        fortnightly_headers = {
-            "User-Agent": "Mozilla/5.0",
-            "Accept": "application/json, text/plain, */*",
-            "Referer": "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/fortnightly",
-        }
-        try:
-            response = sess.get(
-                fortnightly_api, params={"bypass_pagination": "true"},
-                headers=fortnightly_headers, timeout=30,
-            )
-            response.raise_for_status()
-            payload = response.json()
-            rows = payload.get("data") if isinstance(payload, dict) else []
-        except Exception as exc:
-            print("BANDHAN_FORTNIGHTLY_FAILED", str(exc)[:180])
-            rows = []
-        seen_urls = {d.url for d in found}
-        added = 0
-        for row in rows if isinstance(rows, list) else []:
-            if not isinstance(row, dict):
-                continue
-            acf = row.get("acf_fields") or row.get("acf") or {}
-            files = (acf.get("disclosure_files") or acf.get("files") or []) if isinstance(acf, dict) else []
-            if not isinstance(files, list) or not files or not isinstance(files[0], dict):
-                continue
-            first = files[0]
-            link = first.get("document_link") or {}
-            raw_url = (link.get("url") if isinstance(link, dict) else None) or first.get("url") or ""
-            raw_url = str(raw_url).strip()
-            if not raw_url:
-                continue
-            title = str(row.get("title") or "")
-            dates = extract_dates(title, raw_url)
-            if not dates:
-                continue
-            filing_date = dates[0]
-            period = f"{filing_date.year:04d}-{filing_date.month:02d}"
-            if period not in missing_months:
-                continue
-            last_day = calendar.monthrange(filing_date.year, filing_date.month)[1]
-            if filing_date.day < max(27, last_day - 3):
-                continue
-            url = urljoin(base + "/", raw_url)
-            if url in seen_urls or not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", urlparse(url).path, re.I):
-                continue
-            seen_urls.add(url)
-            counts[period] += 1
-            added += 1
-            found.append(Disclosure(
-                amc="bandhan", period=period, url=url,
-                filename=_filename_from_url(url),
-                scheme=title, headers=download_headers,
-            ))
-        print("BANDHAN_FORTNIGHTLY_FILES", added,
-              "files_by_period", dict(sorted(counts.items())))
+            year = str(acf.get("financial_year") or "")
+            for item in acf.get("disclosure_files") or []:
+                if not isinstance(item, dict):
+                    continue
+                link = item.get("document_link") or {}
+                if not isinstance(link, dict) or not link.get("url"):
+                    continue
+                url = str(link["url"]).strip()
+                if not url or url in seen:
+                    continue
+                name = str(item.get("document_name") or "")
+                period = parse_period(str(link.get("filename") or "")) or parse_period(name)
+                if not period and item.get("month") and year.isdigit():
+                    month = str(item["month"]).lower()
+                    if month in MONTHS:
+                        period = f"{year}-{MONTHS[month]:02d}"
+                if period not in target_months or period in covered:
+                    continue
+                seen.add(url)
+                filename = str(link.get("filename") or _filename_from_url(url) or "")
+                if not re.search(r"\.(xlsx?|xlsm)$", filename, re.I):
+                    filename = f"bandhan_{period}_{len(found)}.xlsx"
+                found.append(Disclosure(
+                    amc="bandhan", period=period, url=url,
+                    filename=filename, scheme=name,
+                    headers=download_headers,
+                ))
+                monthly_counts[period] += 1
+    except Exception as exc:
+        print("BANDHAN_MONTHLY_ARCHIVE_FAILED", str(exc)[:200])
+
+    print("BANDHAN_SCHEME_ARCHIVE_FILES", dict(sorted(scheme_counts.items())))
+    print("BANDHAN_MONTHLY_ARCHIVE_FILES", dict(sorted(monthly_counts.items())))
     print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
-          "files_by_period", dict(sorted(counts.items())),
-          "pages_scanned", page, "requested_months", len(target_months))
+          "files_by_period", dict(sorted(
+              {p: scheme_counts[p] + monthly_counts[p] for p in target_months}.items()
+          )), "requested_months", len(target_months))
     return found
 
 
@@ -1122,6 +1065,8 @@ def main():
                 except Exception as exc:
                     failed += 1
                     print("AMC_FILE_FAILED", slug, disclosure.period, getattr(disclosure, "filename", ""), str(exc)[:220])
+                    if slug == "canararobeco":
+                        traceback.print_exc()
                 if idx % 10 == 0 or idx == len(selected):
                     print("AMC_PROGRESS", slug, idx, "/", len(selected), "downloaded", downloaded, "failed", failed)
 
