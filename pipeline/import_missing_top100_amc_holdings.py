@@ -126,7 +126,7 @@ def main():
             fund_name = norm(fund["scheme_name"])
             exact_keys = [
                 key for key in available_keys
-                if key == fund_name or fund_name in key or key in fund_name
+                if key == fund_name or (len(key) >= len(fund_name) and fund_name in key)
             ]
             best_score = 1.0 if exact_keys else 0.0
             best_keys = exact_keys
