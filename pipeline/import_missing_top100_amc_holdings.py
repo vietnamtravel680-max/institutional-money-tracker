@@ -12,7 +12,7 @@ from supabase import create_client
 from portfolio.amcs import registry
 
 BATCH = 500
-PARSER = "amc-official-adapter-gap-backfill-v17"
+PARSER = "amc-official-adapter-gap-backfill-v18"
 # [historical-backfill] rerun remaining AMC gaps using locked dependencies and month-specific scheme matching
 
 SCHEME_ALIASES = {

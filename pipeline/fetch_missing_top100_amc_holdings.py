@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v17"
+PARSER = "amc-official-adapter-gap-backfill-v18"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -291,6 +291,7 @@ def discover_bandhan_disclosures(sess, funds, periods):
     from portfolio.amcs import bandhan as bandhan_mod
     from portfolio.base import MONTHS, parse_period
 
+    base = "https://cmsnew.bandhanmutual.com/wp-json/finance-api/v1/posts"
     referer = "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly"
     download_headers = {
         "User-Agent": "Mozilla/5.0",
