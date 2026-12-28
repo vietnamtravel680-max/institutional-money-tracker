@@ -804,7 +804,7 @@ def main():
             )
             if slug == "kotak" and "fortnightly" in descriptor and "consolidated" not in descriptor:
                 return False
-            if not scheme or is_category_file(disclosure) or slug == "boi":
+            if not scheme or is_category_file(disclosure) or slug in {"boi", "bandhan"}:
                 return True
             return any(token and token in descriptor for token in tokens_by_fund[fund["id"]])
 
