@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import os
 import re
+import time
 from collections import defaultdict
 from difflib import SequenceMatcher
 
@@ -82,7 +83,11 @@ def missing_pairs(client):
 
 
 def main():
-    client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    client = create_client(
+        os.environ["SUPABASE_URL"],
+        os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+        request_timeout=180,
+    )
     targets = missing_pairs(client)
     if not targets:
         print("NO_HISTORICAL_TOP100_GAPS_TO_IMPORT")
@@ -104,6 +109,7 @@ def main():
     manifest_dir = os.path.join(upstream_dir, "portfolio", "manifest")
     by_key = defaultdict(list)
     source_urls = {}
+    manifest_schemes = {}
     urls_by_period = defaultdict(list)
 
     for slug in target_by_slug:
@@ -115,9 +121,13 @@ def main():
         if os.path.exists(mpath):
             with open(mpath, newline="", encoding="utf-8-sig") as fh:
                 for row in csv.DictReader(fh):
-                    key = (slug, row.get("period", ""), row.get("filename", ""))
+                    period = (row.get("period") or "").strip()
+                    filename = (row.get("filename") or "").strip()
+                    key = (slug, period, filename)
                     source_urls[key] = row.get("url")
-                    urls_by_period[(slug, row.get("period", ""))].append(row.get("url"))
+                    manifest_schemes[key] = row.get("scheme") or ""
+                    if row.get("url"):
+                        urls_by_period[(slug, period)].append(row.get("url"))
 
         for filename in os.listdir(hdir):
             if not filename.endswith(".csv"):
@@ -125,10 +135,15 @@ def main():
             period = filename[:-4]
             with open(os.path.join(hdir, filename), newline="", encoding="utf-8-sig") as fh:
                 for row in csv.DictReader(fh):
-                    # Per-scheme AMC downloads often encode the official
-                    # scheme name in the source filename rather than a worksheet cell.
-                    for field in ("scheme", "sheet", "source"):
-                        key = norm(row.get(field) or "")
+                    source = os.path.basename((row.get("source") or "").split("!", 1)[0])
+                    manifest_scheme = manifest_schemes.get((slug, period, source), "")
+                    # Some AMC parsers do not extract the scheme title from the
+                    # workbook. The official manifest's scheme label is a valid
+                    # additional key for every row originating from that file.
+                    keys = {norm(row.get(field) or "") for field in ("scheme", "sheet", "source")}
+                    if manifest_scheme:
+                        keys.add(norm(manifest_scheme))
+                    for key in keys:
                         if key:
                             by_key[(slug, period, key)].append(row)
 
@@ -148,41 +163,48 @@ def main():
     unmatched = []
     no_source = []
     for slug, funds in sorted(target_by_slug.items()):
-        available_keys = {key[2] for key in by_key if key[0] == slug}
         for fund in funds:
             fund_name = norm(fund["scheme_name"])
             name_tokens = {fund_name}
             name_tokens.update(norm(alias) for alias in SCHEME_ALIASES.get(fund_name, []))
-            exact_keys = [
-                key for key in available_keys
-                if any(key == token or (len(key) >= len(token) and token in key) for token in name_tokens)
-            ]
-            best_score = 1.0 if exact_keys else 0.0
-            best_keys = exact_keys
-            if not best_keys:
-                fuzzy = sorted(
-                    ((max(SequenceMatcher(None, token, key).ratio() for token in name_tokens), key)
-                     for key in available_keys),
-                    reverse=True,
-                )
-                if fuzzy and fuzzy[0][0] >= 0.97 and (
-                    len(fuzzy) == 1 or fuzzy[0][0] - fuzzy[1][0] >= 0.04
-                ):
-                    best_score, best_key = fuzzy[0]
-                    best_keys = [best_key]
-            # Exact/contained names are preferred. Fuzzy matches are accepted only
-            # at near-exact similarity with a clear lead, preventing sibling-fund mixups.
-            if not best_keys:
-                unmatched.append((fund["scheme_name"], slug))
-                continue
-            if len(best_keys) > 3:
-                unmatched.append((fund["scheme_name"], slug, best_keys[:5]))
-                continue
 
             for report_month in sorted(fund["missing_periods"]):
                 if (fund["id"], report_month) in existing:
                     continue
                 period = report_month[:7]
+                # Match against keys present in this exact reporting month.
+                # Scheme labels often change over time; a global key set can
+                # select a later name and then return zero rows for earlier months.
+                available_keys = {
+                    key[2] for key in by_key
+                    if key[0] == slug and key[1] == period
+                }
+                exact_keys = [
+                    key for key in available_keys
+                    if any(key == token or (len(key) >= len(token) and token in key) for token in name_tokens)
+                ]
+                best_score = 1.0 if exact_keys else 0.0
+                best_keys = exact_keys
+                if not best_keys:
+                    fuzzy = sorted(
+                        ((max(SequenceMatcher(None, token, key).ratio() for token in name_tokens), key)
+                         for key in available_keys),
+                        reverse=True,
+                    )
+                    if fuzzy and fuzzy[0][0] >= 0.97 and (
+                        len(fuzzy) == 1 or fuzzy[0][0] - fuzzy[1][0] >= 0.04
+                    ):
+                        best_score, best_key = fuzzy[0]
+                        best_keys = [best_key]
+                # Exact/contained names are preferred. Fuzzy matches are accepted only
+                # at near-exact similarity with a clear lead, preventing sibling-fund mixups.
+                if not best_keys:
+                    unmatched.append((fund["scheme_name"], slug, period, sorted(available_keys)[:30]))
+                    continue
+                if len(best_keys) > 3:
+                    unmatched.append((fund["scheme_name"], slug, period, best_keys[:10]))
+                    continue
+
                 raw_rows = []
                 for key in best_keys:
                     raw_rows.extend(by_key.get((slug, period, key), []))
@@ -239,8 +261,18 @@ def main():
     print("UNMAPPED_AMC_OR_SCHEME", unmapped)
     print("UNMATCHED_SCHEME_KEYS", unmatched)
     print("NO_SOURCE_ROWS", no_source[:100])
-    changes = client.rpc("refresh_fund_holding_changes").execute().data
-    health = client.rpc("refresh_data_health_summary_cache").execute().data
+    def refresh_rpc(name):
+        for attempt in range(2):
+            try:
+                return client.rpc(name).execute().data
+            except Exception as exc:
+                print("REFRESH_RPC_WARNING", name, "attempt", attempt + 1, str(exc)[:300])
+                if attempt == 0:
+                    time.sleep(3)
+        return None
+
+    changes = refresh_rpc("refresh_fund_holding_changes")
+    health = refresh_rpc("refresh_data_health_summary_cache")
     print("HISTORICAL_BACKFILL_RESULT", {
         "target_fund_count": len(targets),
         "amc_count": len(target_by_slug),
