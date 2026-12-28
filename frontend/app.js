@@ -747,7 +747,7 @@
     $("#portfolio-changes-month").textContent=(state.portfolioChangeMonth?dateLabel(state.portfolioChangeMonth)+" · ":"")+filtered.length+" stocks";
     const date=state.portfolioChangeMonth;
     const fundCoverage=state.portfolioChangeFundCount==null?"—":state.portfolioChangeFundCount+"/100";
-    $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown · "+fundCoverage+" funds have comparable adjacent-month snapshots. One fund is currently missing its October snapshot and is excluded, not treated as zero. Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change with position value within ±25%; they are not proof of a corporate action.";
+    $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown · "+fundCoverage+" funds have comparable NSE-equity positions in adjacent months. Funds with only foreign or non-NSE holdings are outside this stock comparison, not treated as zero. Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change with position value within ±25%; they are not proof of a corporate action.";
   }
 
   function renderPortfolioRows(rows, type) {
