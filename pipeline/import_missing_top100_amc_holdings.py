@@ -273,8 +273,13 @@ def main():
                     time.sleep(3)
         return None
 
-    changes = refresh_rpc("refresh_fund_holding_changes")
-    health = refresh_rpc("refresh_data_health_summary_cache")
+    if inserted_rows:
+        changes = refresh_rpc("refresh_fund_holding_changes")
+        health = refresh_rpc("refresh_data_health_summary_cache")
+    else:
+        changes = 0
+        health = 0
+        print("REFRESH_SKIPPED_NO_INSERTS")
     print("HISTORICAL_BACKFILL_RESULT", {
         "target_fund_count": len(targets),
         "amc_count": len(target_by_slug),
