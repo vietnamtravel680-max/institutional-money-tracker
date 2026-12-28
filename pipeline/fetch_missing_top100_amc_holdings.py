@@ -239,11 +239,10 @@ def discover_invesco_disclosures(sess, funds, periods):
 
 
 def discover_bandhan_disclosures(sess, funds, periods):
-    """Use Bandhan's actual scheme-portfolios and monthly-portfolio APIs."""
+    """Enumerate Bandhan's per-scheme disclosure posts, including renamed schemes."""
     from portfolio.amcs import bandhan as bandhan_mod
     from portfolio.base import MONTHS, parse_period
 
-    base = "https://cmsnew.bandhanmutual.com/wp-json/finance-api/v1/posts"
     referer = "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly"
     download_headers = {
         "User-Agent": "Mozilla/5.0",
@@ -253,62 +252,66 @@ def discover_bandhan_disclosures(sess, funds, periods):
     target_months = set(periods)
     found, seen = [], set()
     scheme_counts = defaultdict(int)
-
-    # Per-scheme historical archive (September 2021 through December 2024).
-    try:
-        for disclosure in bandhan_mod._scheme_files(sess):
-            if disclosure.period not in target_months or disclosure.url in seen:
-                continue
-            seen.add(disclosure.url)
-            disclosure.headers = download_headers
-            if not disclosure.filename or not re.search(r"\.(xlsx?|xlsm)$", disclosure.filename, re.I):
-                disclosure.filename = _filename_from_url(disclosure.url) or (
-                    f"bandhan_{disclosure.period}_{len(found)}.xlsx"
-                )
-            found.append(disclosure)
-            scheme_counts[disclosure.period] += 1
-    except Exception as exc:
-        print("BANDHAN_SCHEME_ARCHIVE_FAILED", str(exc)[:200])
-
-    # The monthly-portfolio endpoint carries the newer months and any older
-    # month not fully represented by the per-scheme archive.
-    covered = {p for p, n in scheme_counts.items() if n >= 30}
     monthly_counts = defaultdict(int)
-    try:
-        for post in bandhan_mod._posts(sess, "monthly-portfolio"):
-            acf = post.get("acf_fields") or {}
-            if not isinstance(acf, dict):
+
+    def add_post_files(post, source_kind):
+        title = str(post.get("title") or "")
+        post_period = parse_period(title)
+        acf = post.get("acf_fields") or {}
+        if not isinstance(acf, dict):
+            return
+        files = acf.get("disclosure_files") or []
+        for item in files:
+            if not isinstance(item, dict):
                 continue
-            year = str(acf.get("financial_year") or "")
-            for item in acf.get("disclosure_files") or []:
-                if not isinstance(item, dict):
-                    continue
-                link = item.get("document_link") or {}
-                if not isinstance(link, dict) or not link.get("url"):
-                    continue
-                url = str(link["url"]).strip()
-                if not url or url in seen:
-                    continue
-                name = str(item.get("document_name") or "")
-                period = parse_period(str(link.get("filename") or "")) or parse_period(name)
-                if not period and item.get("month") and year.isdigit():
-                    month = str(item["month"]).lower()
-                    if month in MONTHS:
-                        period = f"{year}-{MONTHS[month]:02d}"
-                if period not in target_months or period in covered:
-                    continue
-                seen.add(url)
-                filename = str(link.get("filename") or _filename_from_url(url) or "")
-                if not re.search(r"\.(xlsx?|xlsm)$", filename, re.I):
-                    filename = f"bandhan_{period}_{len(found)}.xlsx"
-                found.append(Disclosure(
-                    amc="bandhan", period=period, url=url,
-                    filename=filename, scheme=name,
-                    headers=download_headers,
-                ))
+            link = item.get("document_link") or {}
+            if not isinstance(link, dict) or not link.get("url"):
+                continue
+            url = str(link["url"]).strip()
+            if not url or url in seen:
+                continue
+            name = str(item.get("document_name") or "").strip()
+            filename = str(link.get("filename") or _filename_from_url(url)).strip()
+            period = (
+                parse_period(filename) or parse_period(name) or post_period
+            )
+            if period not in target_months:
+                continue
+            if not re.search(r"\.(xlsx?|xlsm)$", filename, re.I):
+                filename = f"bandhan_{period}_{len(found)}.xlsx"
+            seen.add(url)
+            found.append(Disclosure(
+                amc="bandhan", period=period, url=url,
+                filename=filename, scheme=name or title,
+                headers=download_headers,
+            ))
+            if source_kind == "scheme":
+                scheme_counts[period] += 1
+            else:
                 monthly_counts[period] += 1
+
+    # The upstream helper intentionally stops at Dec-2024 and filters files
+    # using their own filenames. Some official posts have a valid month in the
+    # post title but an unparseable/opaque document filename. Enumerate the
+    # underlying official WordPress API as well and use the post title as the
+    # final date fallback. This also includes post-2024 scheme-level archives.
+    try:
+        posts = bandhan_mod._posts(sess, "scheme-portfolios")
+        for post in posts:
+            title = str(post.get("title") or "")
+            if "monthly and half" not in title.lower():
+                continue
+            add_post_files(post, "scheme")
     except Exception as exc:
-        print("BANDHAN_MONTHLY_ARCHIVE_FAILED", str(exc)[:200])
+        print("BANDHAN_SCHEME_ARCHIVE_FAILED", str(exc)[:220])
+
+    # Newer monthly-portfolio posts may carry consolidated workbooks.
+    try:
+        posts = bandhan_mod._posts(sess, "monthly-portfolio")
+        for post in posts:
+            add_post_files(post, "monthly")
+    except Exception as exc:
+        print("BANDHAN_MONTHLY_ARCHIVE_FAILED", str(exc)[:220])
 
     print("BANDHAN_SCHEME_ARCHIVE_FILES", dict(sorted(scheme_counts.items())))
     print("BANDHAN_MONTHLY_ARCHIVE_FILES", dict(sorted(monthly_counts.items())))
