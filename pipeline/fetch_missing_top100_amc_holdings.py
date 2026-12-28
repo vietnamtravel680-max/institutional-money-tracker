@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlparse
 
 from supabase import create_client
 from portfolio.amcs import registry
-from portfolio.base import session, month_end, Disclosure
+from portfolio.base import session, month_end, parse_date, Disclosure
 from portfolio.parse import FIELDS, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
@@ -283,14 +283,23 @@ def discover_boi_disclosures(sess, periods):
     for row in docs if isinstance(docs, list) else []:
         if not isinstance(row, dict):
             continue
-        period = period_from_text(row.get("DocName") or "")
         url = str(row.get("FolderUrl") or "").strip()
-        if period not in periods or not url:
+        if not url:
             continue
         url = urljoin(base + "/", url)
+        bare = url.split("?", 1)[0]
+        label = str(row.get("DocName") or "") + " " + bare.rsplit("/", 1)[-1]
+        as_on = parse_date(label)
+        period = period_from_text(row.get("DocName") or "") or period_from_text(bare.rsplit("/", 1)[-1])
+        # BOI returns fortnightly and mid-month documents from the same endpoint.
+        # Only accept month-end spreadsheet disclosures for monthly holdings.
+        if (as_on and as_on.day < 28) or "fortnight" in label.lower():
+            continue
+        if period not in periods or not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", bare, re.I):
+            continue
         found.append(Disclosure(
             amc="boi", period=period, url=url,
-            filename=_filename_from_url(url), scheme="",
+            filename=_filename_from_url(url), scheme=str(row.get("DocName") or ""),
             headers=download_headers,
         ))
     print("AMC_CUSTOM_DISCOVERY", "boi", "files", len(found),
@@ -578,7 +587,7 @@ def main():
             custom_disclosures = None
         disclosures = list(custom_disclosures or [])
         manifest_path = os.path.join(upstream_dir, "portfolio", "manifest", slug + ".csv")
-        if (custom_disclosures is None or not disclosures) and slug != "invesco":
+        if custom_disclosures is None or not disclosures:
             if os.path.exists(manifest_path):
                 with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
                     for row in csv.DictReader(fh):
@@ -608,6 +617,8 @@ def main():
                 scheme + " " + (getattr(disclosure, "filename", "") or "")
                 + " " + (getattr(disclosure, "url", "") or "")
             )
+            if slug == "bandhan" and "equity" in descriptor:
+                return True
             return any(token and token in descriptor for token in tokens_by_fund[fund["id"]])
 
         def covered_pairs(items):
