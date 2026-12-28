@@ -155,9 +155,12 @@ def main():
 
         def covers_fund(disclosure, fund):
             scheme = (getattr(disclosure, "scheme", "") or "").strip()
-            if not scheme or is_category_file(disclosure):
+            if not scheme or is_category_file(disclosure) or slug == "boi":
                 return True
-            descriptor = norm(scheme + " " + (getattr(disclosure, "filename", "") or ""))
+            descriptor = norm(
+                scheme + " " + (getattr(disclosure, "filename", "") or "")
+                + " " + (getattr(disclosure, "url", "") or "")
+            )
             return any(token and token in descriptor for token in tokens_by_fund[fund["id"]])
 
         def covered_pairs(items):
@@ -176,11 +179,25 @@ def main():
             for period in fund["missing_periods"]
         } - covered_pairs(disclosures)
 
-        if uncovered_pairs:
+        force_live = slug in {"bandhan", "boi", "kotak"}
+        if uncovered_pairs or force_live:
             try:
-                live = list(mod.list_disclosures(sess))
-                live = [d for d in live if d.period in {period for _, period in uncovered_pairs}]
-                disclosures.extend(live)
+                live_periods = (
+                    {period for fund in funds for period in fund["missing_periods"]}
+                    if force_live else {period for _, period in uncovered_pairs}
+                )
+                live = [d for d in mod.list_disclosures(sess) if d.period in live_periods]
+                if slug in {"bandhan", "boi", "kotak"}:
+                    # These adapters expose archive entries not fully represented
+                    # in the committed manifest; parse all files for missing months.
+                    disclosures.extend(live)
+                else:
+                    disclosures.extend(
+                        d for d in live
+                        if any(d.period == period and covers_fund(d, fund)
+                               for fund in funds for period in fund["missing_periods"])
+                    )
+                print("AMC_LIVE_FALLBACK", slug, "files", len(live), "periods", len(live_periods))
             except Exception as exc:
                 print("AMC_DISCOVERY_FAILED", slug, str(exc)[:300])
 
@@ -217,15 +234,19 @@ def main():
 
         def fetch_and_parse(disclosure):
             local_session = session(getattr(mod, "IMPERSONATE", None))
-            local_alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
+            local_alt = session("chrome")
+            headers = dict(getattr(disclosure, "headers", None) or {})
+            if slug == "invesco":
+                headers.setdefault("Referer", "https://www.invescomutualfund.com/")
+                headers.setdefault("Origin", "https://www.invescomutualfund.com")
             response = local_session.request(
                 disclosure.method, disclosure.url,
-                headers=disclosure.headers, data=disclosure.data, timeout=45,
+                headers=headers, data=disclosure.data, timeout=45,
             )
-            if response.status_code == 403 and local_alt is not None:
+            if response.status_code == 403:
                 response = local_alt.request(
                     disclosure.method, disclosure.url,
-                    headers=disclosure.headers, data=disclosure.data, timeout=45,
+                    headers=headers, data=disclosure.data, timeout=45,
                 )
             response.raise_for_status()
             body = response.content
