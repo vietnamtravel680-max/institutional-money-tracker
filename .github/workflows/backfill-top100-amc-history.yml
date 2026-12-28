@@ -38,7 +38,7 @@ jobs:
       - name: Clone official AMC portfolio parser adapters
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/captn3m0/india-mutual-funds-info.git /tmp/india-mf
-          git -C /tmp/india-mf sparse-checkout set src pyproject.toml requirements.txt README.md
+          git -C /tmp/india-mf sparse-checkout set src pyproject.toml requirements.txt README.md portfolio/manifest
           pip install -e /tmp/india-mf
       - name: Compile historical backfill scripts
         run: python -m py_compile pipeline/fetch_missing_top100_amc_holdings.py pipeline/import_missing_top100_amc_holdings.py

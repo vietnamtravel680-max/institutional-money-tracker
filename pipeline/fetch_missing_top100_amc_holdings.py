@@ -11,7 +11,7 @@ from datetime import date
 
 from supabase import create_client
 from portfolio.amcs import registry
-from portfolio.base import session, month_end, parse_period
+from portfolio.base import session, month_end, Disclosure
 from portfolio.parse import FIELDS, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
@@ -99,11 +99,30 @@ def main():
         sess = session(getattr(mod, "IMPERSONATE", None))
         alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
 
-        try:
-            disclosures = list(mod.list_disclosures(sess))
-        except Exception as exc:
-            print("AMC_DISCOVERY_FAILED", slug, str(exc)[:300])
-            continue
+        manifest_path = os.path.join(upstream_dir, "portfolio", "manifest", slug + ".csv")
+        disclosures = []
+        if os.path.exists(manifest_path):
+            with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    period = (row.get("period") or "").strip()
+                    url = (row.get("url") or "").strip()
+                    if period in needed_periods and url:
+                        filename = (row.get("filename") or "").strip() or os.path.basename(url.split("?", 1)[0])
+                        disclosures.append(Disclosure(
+                            amc=slug, period=period, url=url, filename=filename,
+                            scheme=(row.get("scheme") or "").strip(),
+                        ))
+        # Manifests are the source-of-truth inventory. Only fall back to live
+        # discovery when an AMC has no usable manifest entries at all.
+        if not disclosures:
+            try:
+                disclosures = [
+                    d for d in mod.list_disclosures(sess)
+                    if d.period in needed_periods
+                ]
+            except Exception as exc:
+                print("AMC_DISCOVERY_FAILED", slug, str(exc)[:300])
+                continue
 
         eligible = [
             d for d in disclosures
