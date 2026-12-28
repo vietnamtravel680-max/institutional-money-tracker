@@ -124,9 +124,35 @@ def discover_invesco_disclosures(sess, funds, periods):
         "Referer": page_ref,
     }
     download_headers = {**api_headers, "Accept": "*/*"}
-    response = sess.get(f"{base}/api/ClassificationCompleteMonthlyHoldings?page=Holding",
-                        headers=api_headers, timeout=60)
-    response.raise_for_status()
+    try:
+        response = sess.get(f"{base}/api/ClassificationCompleteMonthlyHoldings?page=Holding",
+                            headers=api_headers, timeout=60)
+        response.raise_for_status()
+    except Exception as exc:
+        probe_periods = sorted(periods)
+        probe_dates = []
+        if probe_periods:
+            probe_dates.append(month_end(probe_periods[0]).isoformat())
+        probe_dates.append("2026-07-31")
+        for fund in funds:
+            code = str(fund.get("scheme_code") or "").strip()
+            if code not in {"148481", "120357"}:
+                continue
+            for as_of in dict.fromkeys(probe_dates):
+                try:
+                    probe = sess.get(
+                        f"https://fund-holdings-browser.vercel.app/api/amfi/{code}",
+                        params={"as_of": as_of},
+                        headers={"Accept": "application/json"},
+                        timeout=30,
+                    )
+                    data = probe.json() if probe.headers.get("content-type", "").lower().startswith("application/json") else {}
+                    meta = data.get("meta") or {}
+                    print("INVESCO_AGGREGATOR_PROBE", code, as_of, probe.status_code,
+                          meta.get("as_of"), meta.get("holding_count"), data.get("error"))
+                except Exception as probe_exc:
+                    print("INVESCO_AGGREGATOR_PROBE_FAILED", code, as_of, str(probe_exc)[:180])
+        raise exc
     classifications = response.json()
     if not isinstance(classifications, list):
         raise ValueError("Invesco classification API did not return a list")
