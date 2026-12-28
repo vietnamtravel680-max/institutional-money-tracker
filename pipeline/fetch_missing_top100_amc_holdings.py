@@ -370,10 +370,10 @@ def discover_canararobeco_disclosures(sess, periods):
             body = html_lib.unescape(r.text)
             max_page = max(max_page, max([int(x) for x in re.findall(r"pagination=(\d+)", body, re.I)] or [1]))
             urls = re.findall(
-                r"https?://(?:www\.)?canararobeco\.com/wp-content/uploads/[^"'\s<>]+\.xlsx?",
+                r"""https?://(?:www\.)?canararobeco\.com/wp-content/uploads/[^"'\s<>]+\.xlsx?""",
                 body, re.I,
             )
-            urls += re.findall(r"/wp-content/uploads/[^"'\s<>]+\.xlsx?", body, re.I)
+            urls += re.findall(r"""/wp-content/uploads/[^"'\s<>]+\.xlsx?""", body, re.I)
             batch = []
             for raw in urls:
                 url = urljoin(base, raw)
