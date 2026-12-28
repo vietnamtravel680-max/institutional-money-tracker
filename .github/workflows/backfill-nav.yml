@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dependencies
-        run: pip install -r pipeline/requirements.txt
+        run: pip install -r pipeline/requirements.lock
       - name: Backfill historical AMFI NAV
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

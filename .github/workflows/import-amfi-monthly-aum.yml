@@ -8,6 +8,7 @@ on:
       - ".github/workflows/import-amfi-monthly-aum.yml"
       - "pipeline/import_amfi_monthly_aum.py"
       - "pipeline/requirements.txt"
+      - "pipeline/requirements.lock"
   schedule:
     - cron: "30 3 20 * *"
 
@@ -27,7 +28,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install pipeline requirements
-        run: pip install -r pipeline/requirements.txt
+        run: pip install -r pipeline/requirements.lock
       - name: Import official AMFI monthly category AUM and flows
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

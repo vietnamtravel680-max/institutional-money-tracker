@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: pip install -r pipeline/requirements.txt curl_cffi
+        run: pip install -r pipeline/requirements.lock
       - name: Import nearest NSE close for each quarter end
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - name: Install dependencies
-        run: pip install -r pipeline/requirements.txt python-dateutil
+        run: pip install -r pipeline/requirements.lock
       - name: Import official NSE daily FII DII flows
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
