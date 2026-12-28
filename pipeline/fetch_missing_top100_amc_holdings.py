@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v12"
+PARSER = "amc-official-adapter-gap-backfill-v13"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -837,7 +837,7 @@ def discover_kotak_disclosures(sess, funds, periods):
                 continue
             if "consolidated" not in raw_url.lower() and "monthly portfolio" not in label.lower():
                 continue
-            url = urljoin(ak_page, html_lib.unescape(raw_url))
+            url = _kotak_url(urljoin(ak_page, html_lib.unescape(raw_url))) or urljoin(ak_page, html_lib.unescape(raw_url))
             if any(d.period == period and "consolidated" in
                    (getattr(d, "filename", "") + " " + getattr(d, "url", "")).lower()
                    for d in found):
@@ -1229,6 +1229,163 @@ def main():
                         traceback.print_exc()
                 if idx % 10 == 0 or idx == len(selected):
                     print("AMC_PROGRESS", slug, idx, "/", len(selected), "downloaded", downloaded, "failed", failed)
+
+        # Last-resort recovery from a public mirror of AMC statutory filings.
+        # The mirror exposes the exact AMFI code, filing date, ISINs, quantities,
+        # market values and NAV weights; prefer it only when it yields more
+        # holdings than the direct AMC file/parser for that exact fund-month.
+        if slug in {"invesco", "kotak", "bandhan"}:
+            def belongs_to_fund(holding, fund):
+                token = norm(str(fund.get("scheme_name") or ""))
+                tokens = {token, *(norm(x) for x in SCHEME_ALIASES.get(token, []))}
+                scheme_token = norm(str(getattr(holding, "scheme", "") or ""))
+                return bool(scheme_token) and any(
+                    t and (t in scheme_token or scheme_token in t) for t in tokens
+                )
+
+            mirror_targets = []
+            for fund in funds:
+                for period in fund.get("missing_periods") or []:
+                    current_rows = [
+                        h for h in by_period.get(period, [])
+                        if belongs_to_fund(h, fund)
+                    ]
+                    if len(current_rows) < 5:
+                        mirror_targets.append((fund, period, len(current_rows)))
+
+            def fetch_mirror_pair(item):
+                fund, period, current_count = item
+                code = str(fund.get("scheme_code") or "").strip()
+                if not code:
+                    return None
+                as_of = month_end(period).isoformat()
+                url = (
+                    "https://fund-holdings-browser.vercel.app/api/amfi/"
+                    + code + "?as_of=" + as_of
+                )
+                headers = {
+                    "User-Agent": "Mozilla/5.0",
+                    "Accept": "application/json",
+                }
+                try:
+                    mirror_session = session("chrome")
+                    response = mirror_session.get(url, headers=headers, timeout=18)
+                    if response.status_code == 403:
+                        response = sess.get(url, headers=headers, timeout=18)
+                    if response.status_code == 404:
+                        return None
+                    response.raise_for_status()
+                    payload = response.json()
+                    meta = payload.get("meta") or {}
+                    scheme_data = payload.get("scheme") or {}
+                    holdings_data = payload.get("holdings") or []
+                    if str(scheme_data.get("amfi_code") or payload.get("amfi_code") or "") != code:
+                        raise ValueError("mirror AMFI code mismatch")
+                    if str(meta.get("as_of") or payload.get("as_of") or "") != as_of:
+                        raise ValueError("mirror filing date mismatch")
+                    if not isinstance(holdings_data, list) or not holdings_data:
+                        return None
+                    api_name = norm(str(scheme_data.get("name") or ""))
+                    target_name = norm(str(fund.get("scheme_name") or ""))
+                    aliases = {target_name, *(norm(x) for x in SCHEME_ALIASES.get(target_name, []))}
+                    if api_name and not any(t and (t in api_name or api_name in t) for t in aliases):
+                        raise ValueError("mirror scheme name mismatch")
+
+                    mv_unit = str(meta.get("market_value_unit") or "").upper()
+                    pct_unit = str(meta.get("pct_nav_unit") or "percent").lower()
+
+                    def number(value):
+                        if value is None or value == "":
+                            return None
+                        if isinstance(value, (int, float)):
+                            return float(value)
+                        try:
+                            return float(str(value).replace(",", "").replace("₹", "").replace("%", "").strip())
+                        except (TypeError, ValueError):
+                            return None
+
+                    source_file = str(meta.get("source_file") or "")
+                    source_base = os.path.basename(urlparse(source_file).path or source_file)
+                    source_base = re.sub(r"[^A-Za-z0-9._-]+", "_", source_base)[:70]
+                    filename = f"mirror_{code}_{period}_{source_base or 'amc-source'}.json"
+                    parsed_rows = []
+                    seen = set()
+                    for row in holdings_data:
+                        name = str(row.get("instrument") or row.get("name") or "").strip()
+                        isin = str(row.get("isin") or "").strip().upper()
+                        key = isin or norm(name)
+                        if not name or not key or key in seen:
+                            continue
+                        seen.add(key)
+                        market_value = number(row.get("market_value"))
+                        if market_value is not None:
+                            if mv_unit == "INR":
+                                market_value /= 100000
+                            elif mv_unit in {"INR_CRORE", "INR_CRORES"}:
+                                market_value *= 100
+                            elif mv_unit not in {"INR_LAKH", "INR_LAKHS", "LAKH", "INR_LAC"}:
+                                market_value = None
+                        pct_nav = number(row.get("pct_nav"))
+                        if pct_nav is not None and pct_unit in {"fraction", "decimal", "ratio"}:
+                            pct_nav *= 100
+                        parsed_rows.append(Holding(
+                            amc=slug, period=period, as_on=as_of,
+                            scheme=str(fund.get("scheme_name") or ""),
+                            sheet=str(row.get("section") or row.get("holding_type") or "MIRROR_API"),
+                            name=name, isin=isin, quantity=number(row.get("quantity")),
+                            market_value_lakh=market_value, pct_nav=pct_nav,
+                            source=filename,
+                        ))
+                    if len(parsed_rows) < 5:
+                        return None
+                    return {
+                        "fund": fund, "period": period, "current_count": current_count,
+                        "rows": parsed_rows, "body": response.content, "url": url,
+                        "filename": filename, "source_file": source_file,
+                    }
+                except Exception as exc:
+                    print("AMC_MIRROR_API_FAILED", slug, period,
+                          fund.get("scheme_name"), str(exc)[:160])
+                    return None
+
+            if mirror_targets:
+                print("AMC_MIRROR_API_TARGETS", slug, len(mirror_targets))
+                with ThreadPoolExecutor(max_workers=8) as mirror_pool:
+                    mirror_futures = [
+                        mirror_pool.submit(fetch_mirror_pair, item)
+                        for item in mirror_targets
+                    ]
+                    for future in as_completed(mirror_futures):
+                        result = future.result()
+                        if not result:
+                            continue
+                        fund = result["fund"]
+                        period = result["period"]
+                        mirror_rows = result["rows"]
+                        if len(mirror_rows) <= result["current_count"]:
+                            print("AMC_MIRROR_API_NOT_BETTER", slug, period,
+                                  fund.get("scheme_name"), result["current_count"],
+                                  len(mirror_rows))
+                            continue
+                        by_period[period] = [
+                            h for h in by_period.get(period, [])
+                            if not belongs_to_fund(h, fund)
+                        ]
+                        by_period[period].extend(mirror_rows)
+                        manifest_rows.append({
+                            "period": period,
+                            "filename": result["filename"],
+                            "url": result["url"],
+                            "scheme": fund.get("scheme_name") or "",
+                            "sha256": hashlib.sha256(result["body"]).hexdigest(),
+                            "size": len(result["body"]),
+                            "fetched": time.strftime("%Y-%m-%d"),
+                        })
+                        downloaded += 1
+                        print("AMC_MIRROR_API_IMPORTED", slug, period,
+                              fund.get("scheme_name"), "replaced_rows",
+                              result["current_count"], "mirror_rows", len(mirror_rows),
+                              "amc_source_file", result["source_file"] or "not supplied")
 
         outdir = os.path.join("portfolio", "holdings", slug)
         os.makedirs(outdir, exist_ok=True)
