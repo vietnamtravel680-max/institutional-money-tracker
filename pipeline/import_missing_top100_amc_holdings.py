@@ -124,21 +124,27 @@ def main():
         available_keys = {key[2] for key in by_key if key[0] == slug}
         for fund in funds:
             fund_name = norm(fund["scheme_name"])
-            candidates = []
-            for key in available_keys:
-                if key == fund_name or fund_name in key or key in fund_name:
-                    candidates.append((1.0, key))
-                else:
-                    score = SequenceMatcher(None, fund_name, key).ratio()
-                    if score >= 0.90:
-                        candidates.append((score, key))
-            candidates.sort(reverse=True)
-            if not candidates:
+            exact_keys = [
+                key for key in available_keys
+                if key == fund_name or fund_name in key or key in fund_name
+            ]
+            best_score = 1.0 if exact_keys else 0.0
+            best_keys = exact_keys
+            if not best_keys:
+                fuzzy = sorted(
+                    ((SequenceMatcher(None, fund_name, key).ratio(), key) for key in available_keys),
+                    reverse=True,
+                )
+                if fuzzy and fuzzy[0][0] >= 0.97 and (
+                    len(fuzzy) == 1 or fuzzy[0][0] - fuzzy[1][0] >= 0.04
+                ):
+                    best_score, best_key = fuzzy[0]
+                    best_keys = [best_key]
+            # Exact/contained names are preferred. Fuzzy matches are accepted only
+            # at near-exact similarity with a clear lead, preventing sibling-fund mixups.
+            if not best_keys:
                 unmatched.append((fund["scheme_name"], slug))
                 continue
-            best_score = candidates[0][0]
-            best_keys = [key for score, key in candidates if score >= max(0.90, best_score - 0.025)]
-            # Reject ambiguous names rather than silently assigning another fund's holdings.
             if len(best_keys) > 3:
                 unmatched.append((fund["scheme_name"], slug, best_keys[:5]))
                 continue
