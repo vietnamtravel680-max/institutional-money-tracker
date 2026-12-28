@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import html as html_lib
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -73,12 +74,17 @@ def period_from_text(value):
     m = re.search(r"\b(20\d{2})[-/](0[1-9]|1[0-2])\b", value)
     if m:
         return f"{m.group(1)}-{m.group(2)}"
-    m = re.search(r"\b\d{1,2}[\s,_-]+([A-Za-z]{3,9})[\s,._-]+(20\d{2})\b", value)
+    m = re.search(r"\b\d{1,2}(?:st|nd|rd|th)?[\s,_-]+([A-Za-z]{3,9})[\s,._-]+(20\d{2})\b", value, re.I)
     if m:
         month = MONTH_NAMES.get(m.group(1).lower())
         if month:
             return f"{m.group(2)}-{month:02d}"
-    m = re.search(r"\b([A-Za-z]{3,9})[\s,_-]+\d{1,2}[,\s_-]+(20\d{2})\b", value)
+    m = re.search(r"\b([A-Za-z]{3,9})[\s,_-]+\d{1,2}(?:st|nd|rd|th)?[,\s_-]+(20\d{2})\b", value, re.I)
+    if m:
+        month = MONTH_NAMES.get(m.group(1).lower())
+        if month:
+            return f"{m.group(2)}-{month:02d}"
+    m = re.search(r"\b([A-Za-z]{3,9})[\s,_-]+(20\d{2})\b", value, re.I)
     if m:
         month = MONTH_NAMES.get(m.group(1).lower())
         if month:
@@ -173,7 +179,7 @@ def discover_bandhan_disclosures(sess, funds, periods):
     found, seen, found_pairs = [], set(), set()
     target_pairs = {(f["id"], p) for f in funds for p in f["missing_periods"]}
     no_growth = 0
-    for page in range(1, 101):
+    for page in range(1, 121):
         r = sess.get(api, params={"page": page, "per_page": 100}, headers=headers, timeout=90)
         r.raise_for_status()
         payload = r.json()
@@ -201,13 +207,14 @@ def discover_bandhan_disclosures(sess, funds, periods):
                 period = period_from_text(title + " " + docname + " " + url)
                 if period not in periods:
                     continue
-                matched = [f for f in funds if text_matches_fund(title + " " + docname + " " + url, f)]
+                row_blob = title + " " + docname + " " + url + " " + json.dumps(row, ensure_ascii=False)
+                matched = [f for f in funds if text_matches_fund(row_blob, f)]
                 if not matched:
                     continue
                 url = urljoin(base + "/", url)
                 if url not in seen:
                     seen.add(url)
-                    scheme = (title + " " + docname).strip()
+                    scheme = (title + " " + docname + " " + json.dumps(row, ensure_ascii=False)).strip()
                     found.append(Disclosure(
                         amc="bandhan", period=period, url=url,
                         filename=_filename_from_url(url), scheme=scheme,
@@ -216,7 +223,7 @@ def discover_bandhan_disclosures(sess, funds, periods):
                 for fund in matched:
                     found_pairs.add((fund["id"], period))
         no_growth = no_growth + 1 if len(found) == before else 0
-        if target_pairs.issubset(found_pairs) or no_growth >= 12:
+        if target_pairs.issubset(found_pairs) or no_growth >= 30:
             break
     print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
           "covered_fund_months", len(found_pairs), "target_fund_months", len(target_pairs))
@@ -311,6 +318,58 @@ def _kotak_url(value):
     return urljoin("https://vatseelabs-s3.kotakmf.com/", value.lstrip("/"))
 
 
+def discover_canararobeco_disclosures(sess, periods):
+    base = "https://www.canararobeco.com"
+    page_url = (f"{base}/documents/statutory-disclosures/scheme-dashboard/"
+                "scheme-monthly-portfolio/")
+    headers = {
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                      "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36",
+        "Referer": page_url,
+    }
+    download_headers = {**headers, "Accept": "*/*"}
+    found, seen = [], set()
+    for period in sorted(periods):
+        year, month = period.split("-")
+        page = 1
+        empty_streak = 0
+        max_page = 1
+        while page <= min(max(max_page, page), 30):
+            r = sess.get(page_url, params={"filteryear": year, "filtermonth": month,
+                                           "pagination": page},
+                         headers=headers, timeout=60)
+            r.raise_for_status()
+            body = html_lib.unescape(r.text)
+            max_page = max(max_page, max([int(x) for x in re.findall(r"pagination=(\d+)", body, re.I)] or [1]))
+            urls = re.findall(
+                r"https?://(?:www\.)?canararobeco\.com/wp-content/uploads/[^\"'\\s<>]+\\.xlsx?",
+                body, re.I,
+            )
+            urls += re.findall(r"/wp-content/uploads/[^\"'\\s<>]+\\.xlsx?", body, re.I)
+            batch = []
+            for raw in urls:
+                url = urljoin(base, raw)
+                if url not in seen:
+                    seen.add(url)
+                    batch.append(url)
+                    found.append(Disclosure(
+                        amc="canararobeco", period=period, url=url,
+                        filename=_filename_from_url(url), scheme="",
+                        headers=download_headers,
+                    ))
+            empty_streak = empty_streak + 1 if not batch else 0
+            if page >= max_page and empty_streak >= 1:
+                break
+            if empty_streak >= 2:
+                break
+            page += 1
+    print("AMC_CUSTOM_DISCOVERY", "canararobeco", "files", len(found),
+          "requested_months", len(periods))
+    return found
+
+
 def discover_kotak_disclosures(sess, funds, periods):
     api_base = "https://java17vlbapi.kotakmf.com/kotakapi/forms/user/v1"
     page_url = "https://www.kotakmf.com/Information/statutory-disclosure"
@@ -403,6 +462,8 @@ def discover_custom_disclosures(slug, sess, funds, periods):
         return discover_bandhan_disclosures(sess, funds, periods)
     if slug == "boi":
         return discover_boi_disclosures(sess, periods)
+    if slug == "canararobeco":
+        return discover_canararobeco_disclosures(sess, periods)
     if slug == "kotak":
         return discover_kotak_disclosures(sess, funds, periods)
     return None
@@ -491,7 +552,7 @@ def main():
             custom_disclosures = None
         disclosures = list(custom_disclosures or [])
         manifest_path = os.path.join(upstream_dir, "portfolio", "manifest", slug + ".csv")
-        if custom_disclosures is None or not disclosures:
+        if (custom_disclosures is None or not disclosures) and slug != "invesco":
             if os.path.exists(manifest_path):
                 with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
                     for row in csv.DictReader(fh):
