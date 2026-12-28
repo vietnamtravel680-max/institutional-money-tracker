@@ -8,6 +8,13 @@ on:
       - "pipeline/import_missing_top100_amc_holdings.py"
       - ".github/workflows/backfill-top100-amc-history.yml"
   workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Import all-AMC monthly holdings
+    types: [completed]
+  schedule:
+    # Retry source-level gaps after the monthly AMC disclosure window.
+    - cron: "30 6 15 * *"
 
 permissions:
   contents: read
@@ -18,7 +25,7 @@ concurrency:
 
 jobs:
   backfill:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[historical-backfill]')
+    if: (github.event_name != 'push' || contains(github.event.head_commit.message, '[historical-backfill]')) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
