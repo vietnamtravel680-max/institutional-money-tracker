@@ -134,7 +134,12 @@ def main():
             # Blank scheme labels identify consolidated AMC workbooks/archives.
             # Scheme-specific files are downloaded only when their label matches
             # one of the missing Top 100 funds.
-            if not getattr(d, "scheme", "") or any(t and t in descriptor for t in tokens):
+            category_file = (
+                (slug == "hdfc" and "equity" in descriptor and "debt" not in descriptor and "fmp" not in descriptor)
+                or (slug == "canararobeco" and "equity" in descriptor and "debt" not in descriptor)
+                or (slug == "sbi" and "equityanddebt" in descriptor)
+            )
+            if not getattr(d, "scheme", "") or category_file or any(t and t in descriptor for t in tokens):
                 selected.append(d)
 
         # Keep one download per source URL and reporting period.
