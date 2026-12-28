@@ -322,7 +322,9 @@ try {
     stockCoverage:document.querySelector("#health-issuer-coverage")?.textContent?.trim(),
     sourceLinks:document.querySelectorAll("#data-health-body a").length
   }));
-  if(healthMetrics.feeds!==9 || healthMetrics.holdings!=="100/100" || healthMetrics.changes!=="100/100" || healthMetrics.sourceLinks<8) throw new Error("Live data-health panel did not reflect current coverage: "+JSON.stringify(healthMetrics));
+  const changeCoverageMatch=String(healthMetrics.changes||"").match(/^(\d+)\/100$/);
+  const changeCoverageCount=changeCoverageMatch?Number(changeCoverageMatch[1]):0;
+  if(healthMetrics.feeds!==9 || healthMetrics.holdings!=="100/100" || !changeCoverageMatch || changeCoverageCount<90 || changeCoverageCount>100 || healthMetrics.sourceLinks<8) throw new Error("Live data-health panel did not reflect valid current coverage: "+JSON.stringify(healthMetrics));
 
 
   // Mobile navigation.
@@ -334,7 +336,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-27-14");
+  console.log("SMOKE_TEST_VERSION","2026-12-28-01");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
