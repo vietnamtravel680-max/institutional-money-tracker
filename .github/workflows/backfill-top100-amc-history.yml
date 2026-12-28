@@ -1,0 +1,50 @@
+name: Backfill all Top 100 AMC historical gaps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/fetch_missing_top100_amc_holdings.py"
+      - "pipeline/import_missing_top100_amc_holdings.py"
+      - ".github/workflows/backfill-top100-amc-history.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-amc-holdings-import
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[historical-backfill]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pipeline dependencies
+        run: pip install -r pipeline/requirements.txt zstandard
+      - name: Clone official AMC portfolio parser adapters
+        run: |
+          git clone --depth 1 https://github.com/captn3m0/india-mutual-funds-info.git /tmp/india-mf
+          pip install -e /tmp/india-mf
+      - name: Compile historical backfill scripts
+        run: python -m py_compile pipeline/fetch_missing_top100_amc_holdings.py pipeline/import_missing_top100_amc_holdings.py
+      - name: Fetch only missing Top 100 AMC fund/month disclosures
+        env:
+          PYTHONPATH: /tmp/india-mf/src
+          UPSTREAM_DIR: /tmp/india-mf
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/fetch_missing_top100_amc_holdings.py
+      - name: Import verified missing fund/month holdings
+        env:
+          PYTHONPATH: /tmp/india-mf/src
+          UPSTREAM_DIR: /tmp/india-mf
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python pipeline/import_missing_top100_amc_holdings.py

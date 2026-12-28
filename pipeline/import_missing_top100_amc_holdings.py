@@ -1,0 +1,220 @@
+"""Import only missing Top 100 fund/month pairs parsed from official AMC adapters."""
+from __future__ import annotations
+
+import csv
+import os
+import re
+from collections import defaultdict
+from difflib import SequenceMatcher
+
+from supabase import create_client
+from portfolio.amcs import registry
+
+BATCH = 500
+PARSER = "amc-official-adapter-gap-backfill-v1"
+
+
+def norm(value):
+    value = (value or "").lower()
+    value = re.sub(r"\([^)]*\)", " ", value)
+    value = re.sub(
+        r"\b(direct|regular|growth|option|plan|idcw|dividend|payout|reinvestment|bonus|and|formerly|erstwhile|the|monthly|portfolio)\b",
+        " ", value,
+    )
+    return re.sub(r"[^a-z0-9]+", "", value)
+
+
+def missing_pairs(client):
+    funds = client.rpc("get_holdings_import_funds").execute().data or []
+    periods = client.rpc("get_top100_holdings_periods").execute().data or []
+    missing_by_code = defaultdict(set)
+    for item in periods:
+        report_month = str(item["report_month"])
+        rows = client.rpc(
+            "get_top100_funds_missing_holdings",
+            {"p_report_month": report_month},
+        ).execute().data or []
+        for row in rows:
+            missing_by_code[str(row["scheme_code"])].add(report_month)
+
+    ids = [f["id"] for f in funds]
+    meta = {}
+    for start in range(0, len(ids), 100):
+        page = client.table("funds").select("id,amc_name").in_(
+            "id", ids[start:start + 100]
+        ).execute().data or []
+        meta.update({x["id"]: x.get("amc_name") or "" for x in page})
+
+    out = []
+    for fund in funds:
+        code = str(fund["scheme_code"])
+        if code in missing_by_code:
+            item = dict(fund)
+            item["amc_name"] = meta.get(fund["id"], "")
+            item["missing_periods"] = missing_by_code[code]
+            out.append(item)
+    return out
+
+
+def main():
+    client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    targets = missing_pairs(client)
+    if not targets:
+        print("NO_HISTORICAL_TOP100_GAPS_TO_IMPORT")
+        return
+
+    mods = registry()
+    amc_lookup = {norm(getattr(mod, "AMC", "")): slug for slug, mod in mods.items()}
+    target_by_slug = defaultdict(list)
+    unmapped = []
+    for fund in targets:
+        slug = amc_lookup.get(norm(fund["amc_name"]))
+        if not slug:
+            unmapped.append((fund["scheme_name"], fund["amc_name"]))
+            continue
+        target_by_slug[slug].append(fund)
+
+    upstream_dir = os.environ.get("UPSTREAM_DIR", "/tmp/india-mf")
+    holdings_dir = os.path.join(upstream_dir, "portfolio", "holdings")
+    manifest_dir = os.path.join(upstream_dir, "portfolio", "manifest")
+    by_key = defaultdict(list)
+    source_urls = {}
+    urls_by_period = defaultdict(list)
+
+    for slug in target_by_slug:
+        hdir = os.path.join(holdings_dir, slug)
+        if not os.path.isdir(hdir):
+            print("NO_PARSED_AMC_DIRECTORY", slug)
+            continue
+        mpath = os.path.join(manifest_dir, slug + ".csv")
+        if os.path.exists(mpath):
+            with open(mpath, newline="", encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    key = (slug, row.get("period", ""), row.get("filename", ""))
+                    source_urls[key] = row.get("url")
+                    urls_by_period[(slug, row.get("period", ""))].append(row.get("url"))
+
+        for filename in os.listdir(hdir):
+            if not filename.endswith(".csv"):
+                continue
+            period = filename[:-4]
+            with open(os.path.join(hdir, filename), newline="", encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    for field in ("scheme", "sheet"):
+                        key = norm(row.get(field) or "")
+                        if key:
+                            by_key[(slug, period, key)].append(row)
+
+    existing = set()
+    offset = 0
+    while True:
+        page = client.table("portfolio_snapshots").select("fund_id,report_month").range(
+            offset, offset + 999
+        ).execute().data or []
+        existing.update((x["fund_id"], x["report_month"]) for x in page)
+        if len(page) < 1000:
+            break
+        offset += 1000
+
+    inserted_rows = 0
+    inserted_pairs = 0
+    unmatched = []
+    no_source = []
+    for slug, funds in sorted(target_by_slug.items()):
+        available_keys = {key[2] for key in by_key if key[0] == slug}
+        for fund in funds:
+            fund_name = norm(fund["scheme_name"])
+            candidates = []
+            for key in available_keys:
+                if key == fund_name or fund_name in key or key in fund_name:
+                    candidates.append((1.0, key))
+                else:
+                    score = SequenceMatcher(None, fund_name, key).ratio()
+                    if score >= 0.90:
+                        candidates.append((score, key))
+            candidates.sort(reverse=True)
+            if not candidates:
+                unmatched.append((fund["scheme_name"], slug))
+                continue
+            best_score = candidates[0][0]
+            best_keys = [key for score, key in candidates if score >= max(0.90, best_score - 0.025)]
+            # Reject ambiguous names rather than silently assigning another fund's holdings.
+            if len(best_keys) > 3:
+                unmatched.append((fund["scheme_name"], slug, best_keys[:5]))
+                continue
+
+            for report_month in sorted(fund["missing_periods"]):
+                if (fund["id"], report_month) in existing:
+                    continue
+                period = report_month[:7]
+                raw_rows = []
+                for key in best_keys:
+                    raw_rows.extend(by_key.get((slug, period, key), []))
+                dedup = {}
+                for row in raw_rows:
+                    name = (row.get("name") or "").strip()
+                    isin = (row.get("isin") or "").strip().upper() or None
+                    if not name:
+                        continue
+                    dedup[(isin or "", name)] = row
+                clean = list(dedup.values())
+                if len(clean) < 10:
+                    no_source.append((fund["scheme_name"], report_month, len(clean)))
+                    continue
+
+                out = []
+                for row in clean:
+                    source = os.path.basename((row.get("source") or "").split("!", 1)[0])
+                    url = source_urls.get((slug, period, source))
+                    if not url:
+                        matches = urls_by_period.get((slug, period), [])
+                        url = matches[0] if len(matches) == 1 else None
+                    quantity = row.get("quantity")
+                    market_value = row.get("market_value_lakh")
+                    weight = row.get("pct_nav")
+                    out.append({
+                        "fund_id": fund["id"],
+                        "report_month": report_month,
+                        "isin": (row.get("isin") or "").strip().upper() or None,
+                        "security_name_raw": (row.get("name") or "").strip(),
+                        "quantity": float(quantity) if quantity not in (None, "") else None,
+                        "market_value_inr": float(market_value) * 100000 if market_value not in (None, "") else None,
+                        "portfolio_weight_pct": float(weight) if weight not in (None, "") else None,
+                        "source_url": url,
+                        "parser_version": PARSER,
+                    })
+
+                inserted_for_pair = 0
+                for start in range(0, len(out), BATCH):
+                    inserted = client.rpc(
+                        "insert_portfolio_snapshots_batch",
+                        {"p_rows": out[start:start + BATCH]},
+                    ).execute().data
+                    inserted_for_pair += int(inserted or 0)
+                if inserted_for_pair:
+                    inserted_rows += inserted_for_pair
+                    inserted_pairs += 1
+                    existing.add((fund["id"], report_month))
+                    print("IMPORTED_GAP", fund["scheme_name"], report_month,
+                          "rows", inserted_for_pair, "match_score", round(best_score, 3))
+
+    print("UNMAPPED_AMC_OR_SCHEME", unmapped)
+    print("UNMATCHED_SCHEME_KEYS", unmatched)
+    print("NO_SOURCE_ROWS", no_source[:100])
+    changes = client.rpc("refresh_fund_holding_changes").execute().data
+    health = client.rpc("refresh_data_health_summary_cache").execute().data
+    print("HISTORICAL_BACKFILL_RESULT", {
+        "target_fund_count": len(targets),
+        "amc_count": len(target_by_slug),
+        "fund_months_inserted": inserted_pairs,
+        "rows_inserted": inserted_rows,
+        "unmapped": len(unmapped),
+        "unmatched": len(unmatched),
+        "no_source_pairs": len(no_source),
+        "holding_changes_refresh": changes,
+        "data_health_rows_refreshed": health,
+    })
+
+
+if __name__ == "__main__":
+    main()
