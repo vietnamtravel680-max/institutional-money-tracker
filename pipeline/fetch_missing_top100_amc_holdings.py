@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v13"
+PARSER = "amc-official-adapter-gap-backfill-v14"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -1250,8 +1250,9 @@ def main():
                         h for h in by_period.get(period, [])
                         if belongs_to_fund(h, fund)
                     ]
-                    if len(current_rows) < 5:
-                        mirror_targets.append((fund, period, len(current_rows)))
+                    # Compare every unresolved fund-month against the mirror;
+                    # keep the larger validated holdings set, never merge two snapshots.
+                    mirror_targets.append((fund, period, len(current_rows)))
 
             def fetch_mirror_pair(item):
                 fund, period, current_count = item
@@ -1336,7 +1337,12 @@ def main():
                             market_value_lakh=market_value, pct_nav=pct_nav,
                             source=filename,
                         ))
-                    if len(parsed_rows) < 5:
+                    pct_values = [h.pct_nav for h in parsed_rows if h.pct_nav is not None]
+                    pct_total = sum(pct_values)
+                    if len(parsed_rows) < 5 or not (40 <= pct_total <= 150):
+                        print("AMC_MIRROR_API_REJECTED", slug, period,
+                              fund.get("scheme_name"), "rows", len(parsed_rows),
+                              "pct_nav_sum", round(pct_total, 3))
                         return None
                     return {
                         "fund": fund, "period": period, "current_count": current_count,
