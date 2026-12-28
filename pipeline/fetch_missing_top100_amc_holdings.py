@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v21"
+PARSER = "amc-official-adapter-gap-backfill-v22"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -193,7 +193,6 @@ def discover_invesco_disclosures(sess, funds, periods):
                 f"https://api.allorigins.win/raw?url={encoded_url}",
                 f"https://corsproxy.io/?url={encoded_url}",
                 f"https://api.codetabs.com/v1/proxy?quest={encoded_url}",
-                url,
             ]
             found_by_period[period] = disclosure
 
@@ -1305,7 +1304,7 @@ def main():
                             "Accept": "application/pdf,*/*",
                         }
                         request = Request(download_url, headers=request_headers, method="GET")
-                        with urlopen(request, timeout=35) as response:
+                        with urlopen(request, timeout=25) as response:
                             candidate = response.read()
                         if len(candidate) < 512 or candidate[:5] != b"%PDF-":
                             raise ValueError(f"proxy returned non-PDF content ({len(candidate)} bytes)")
