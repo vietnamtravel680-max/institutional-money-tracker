@@ -14,6 +14,7 @@ from collections import defaultdict
 from datetime import date
 from urllib.parse import urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
+from disclosure_date import extract_dates, extract_year_month
 
 from supabase import create_client
 from portfolio.amcs import registry
@@ -22,7 +23,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v3"
+PARSER = "amc-official-adapter-gap-backfill-v4"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -237,13 +238,7 @@ def discover_invesco_disclosures(sess, funds, periods):
 
 
 def discover_bandhan_disclosures(sess, funds, periods):
-    """Download all monthly scheme files for only the missing target months.
-
-    The CMS catalogue's title metadata is not reliably scheme-specific, so
-    matching on titles prematurely omitted equity scheme files. The parser
-    identifies the scheme inside each workbook; the importer then keeps only
-    the two missing Top-100 funds.
-    """
+    """Use the complete public CMS monthly catalogue for only missing months."""
     base = "https://cmsnew.bandhanmutual.com"
     api = f"{base}/wp-json/finance-api/v1/posts/monthly-portfolios"
     referer = "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly"
@@ -253,59 +248,68 @@ def discover_bandhan_disclosures(sess, funds, periods):
         "Referer": referer,
     }
     download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
-    found, seen = [], set()
+    found, seen_ids = [], set()
     counts = defaultdict(int)
-    no_growth = 0
+    no_growth_pages = 0
+    target_months = set(periods)
     for page in range(1, 121):
-        response = sess.get(
-            api, params={"page": page, "per_page": 100},
-            headers=headers, timeout=45,
-        )
-        response.raise_for_status()
-        payload = response.json()
+        request = Request(f"{api}?page={page}&per_page=100", headers=headers)
+        try:
+            with urlopen(request, timeout=45) as response:
+                payload = json.loads(response.read().decode("utf-8", "ignore"))
+        except Exception as exc:
+            print("BANDHAN_CMS_PAGE_FAILED", page, str(exc)[:180])
+            break
         rows = payload.get("data") if isinstance(payload, dict) else []
         if not isinstance(rows, list) or not rows:
             break
-        before = sum(counts.values())
+        before = dict(counts)
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            title = str(row.get("title") or "")
             acf = row.get("acf_fields") or row.get("acf") or {}
-            files = (acf.get("disclosure_files") or acf.get("files") or []) if isinstance(acf, dict) else []
-            if not isinstance(files, list):
+            if not isinstance(acf, dict):
                 continue
-            for item in files:
-                if not isinstance(item, dict):
-                    continue
-                link = item.get("document_link") or {}
-                raw_url = (link.get("url") if isinstance(link, dict) else None) or item.get("url") or ""
-                raw_url = str(raw_url).strip()
-                if not raw_url:
-                    continue
-                docname = str(item.get("document_name") or item.get("name") or "")
-                period = period_from_text(title + " " + docname + " " + raw_url)
-                if period not in periods:
-                    continue
-                url = urljoin(base + "/", raw_url)
-                if url in seen:
-                    continue
-                if not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", urlparse(url).path, re.I):
-                    continue
-                seen.add(url)
-                counts[period] += 1
-                found.append(Disclosure(
-                    amc="bandhan", period=period, url=url,
-                    filename=_filename_from_url(url),
-                    scheme=(title + " " + docname).strip(),
-                    headers=download_headers,
-                ))
-        no_growth = no_growth + 1 if sum(counts.values()) == before else 0
-        if all(counts[p] >= 70 for p in periods) or no_growth >= 12:
+            files = acf.get("disclosure_files") or acf.get("files") or []
+            if not isinstance(files, list) or not files:
+                continue
+            first = files[0]
+            if not isinstance(first, dict):
+                continue
+            link = first.get("document_link") or {}
+            raw_url = (link.get("url") if isinstance(link, dict) else None) or first.get("url") or ""
+            raw_url = str(raw_url).strip()
+            if not raw_url:
+                continue
+            title = str(row.get("title") or "")
+            dates = extract_dates(title, raw_url)
+            if dates:
+                period = f"{dates[0].year:04d}-{dates[0].month:02d}"
+            else:
+                year_month = extract_year_month(title, raw_url)
+                period = f"{year_month[0]:04d}-{year_month[1]:02d}" if year_month else None
+            if period not in target_months:
+                continue
+            url = urljoin(base + "/", raw_url)
+            if not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", urlparse(url).path, re.I):
+                continue
+            row_id = row.get("id")
+            if row_id is not None and row_id in seen_ids:
+                continue
+            if row_id is not None:
+                seen_ids.add(row_id)
+            counts[period] += 1
+            found.append(Disclosure(
+                amc="bandhan", period=period, url=url,
+                filename=_filename_from_url(url) or f"bandhan_{period}_{row_id}.xlsx",
+                scheme=title, headers=download_headers,
+            ))
+        no_growth_pages = no_growth_pages + 1 if dict(counts) == before else 0
+        if all(counts[p] >= 78 for p in target_months) or no_growth_pages >= 20:
             break
     print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
           "files_by_period", dict(sorted(counts.items())),
-          "requested_months", len(periods))
+          "pages_scanned", page, "requested_months", len(target_months))
     return found
 
 
@@ -462,7 +466,7 @@ def discover_canararobeco_disclosures(sess, periods):
     if "2024-01" in periods:
         found.append(Disclosure(
             amc="canararobeco", period="2024-01",
-            url=("https://digitalassets.canararobeco.com/digital-factsheet/"
+            url=("https://www.canararobeco.com/wp-content/uploads/2025/02/final-factsheet-jan-24.pdf"
                  "2024/january/Scheme/Factsheet.pdf"),
             filename="canara_emerging_equities_2024-01.pdf",
             scheme="Canara Robeco Emerging Equities Fund",
@@ -481,25 +485,26 @@ def parse_canara_factsheet_pdf(body, period, scheme, filename):
     page_text = ""
     for page in reader.pages:
         text = page.extract_text() or ""
-        if "name of the instruments" in text.lower() and "canara robeco emerging equities" in text.lower():
+        lower = text.lower()
+        if "canara robeco emerging equities" in lower and re.search(r"(?mi)^\s*portfolio\s*$", text):
             page_text = text
             break
     if not page_text:
         raise ValueError("Canara January 2024 factsheet portfolio page not found")
 
-    lines = [line.strip() for line in page_text.splitlines() if line.strip()]
-    header = next((i for i, line in enumerate(lines)
-                   if "name of the instruments" in line.lower()), None)
-    if header is None:
-        raise ValueError("Canara factsheet holdings table header not found")
+    portfolio = re.search(r"(?mi)^\s*PORTFOLIO\s*$", page_text)
+    if not portfolio:
+        raise ValueError("Canara factsheet portfolio heading not found")
+    tail = page_text[portfolio.end():]
+    market_cap = re.search(r"(?mi)^\s*MARKET CAPITALIZATION\s*$", tail)
+    if market_cap:
+        tail = tail[:market_cap.start()]
 
     holdings = []
     pending_name = None
-    for line in lines[header + 1:]:
+    for line in [x.strip() for x in tail.splitlines() if x.strip()]:
         if "grand total" in line.lower():
             break
-        if line.lower() in {"portfolio", "% to nav", "name of the instruments"}:
-            continue
         match = re.match(r"^(.+?)\s+(-?\d+(?:\.\d+)?)\s*%?$", line)
         if match:
             name = match.group(1).strip()
@@ -514,23 +519,23 @@ def parse_canara_factsheet_pdf(body, period, scheme, filename):
                 ))
             pending_name = None
             continue
-        numeric = re.fullmatch(r"-?\d+(?:\.\d+)?\s*%?", line)
-        if numeric and pending_name:
-            weight = float(line.replace("%", "").strip())
-            holdings.append(Holding(
-                amc="canararobeco", period=period,
-                as_on=month_end(period).isoformat(), scheme=scheme,
-                sheet="EMERGING", name=pending_name, isin="",
-                quantity=None, market_value_lakh=None, pct_nav=weight,
-                source=filename,
-            ))
+        if re.fullmatch(r"-?\d+(?:\.\d+)?\s*%?", line):
+            if pending_name:
+                weight = float(line.replace("%", "").strip())
+                holdings.append(Holding(
+                    amc="canararobeco", period=period,
+                    as_on=month_end(period).isoformat(), scheme=scheme,
+                    sheet="EMERGING", name=pending_name, isin="",
+                    quantity=None, market_value_lakh=None, pct_nav=weight,
+                    source=filename,
+                ))
             pending_name = None
         else:
-            pending_name = line
+            pending_name = f"{pending_name} {line}".strip() if pending_name else line
     if not holdings:
         raise ValueError("Canara factsheet PDF yielded no portfolio rows")
     print("CANARA_FACTSHEET_ROWS", period, len(holdings),
-          [h.name for h in holdings[:8]])
+          [h.name for h in holdings[:12]])
     return holdings
 
 
