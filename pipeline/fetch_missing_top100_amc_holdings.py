@@ -23,7 +23,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v7"
+PARSER = "amc-official-adapter-gap-backfill-v8"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -428,6 +428,39 @@ def discover_boi_disclosures(sess, periods):
             filename=filename, scheme=str(row.get("DocName") or ""),
             headers=download_headers,
         ))
+    if not found:
+        page_url = "https://www.advisorkhoj.com/form-download-centre/Mutual-Funds/Bank-of-India-Mutual-Fund"
+        page_headers = {
+            "User-Agent": "Mozilla/5.0",
+            "Accept": "text/html,application/xhtml+xml,*/*",
+            "Referer": "https://www.advisorkhoj.com/",
+        }
+        try:
+            page_response = sess.get(page_url, headers=page_headers, timeout=30)
+            page_response.raise_for_status()
+            page_html = page_response.text
+            anchors = re.findall(
+                r"""<a\b[^>]*href=["']([^"']+\.xlsx(?:\?[^"']*)?)["'][^>]*>(.*?)</a>""",
+                page_html, re.I | re.S,
+            )
+            for raw_url, raw_label in anchors:
+                label = html_lib.unescape(re.sub(r"<[^>]+>", " ", raw_label))
+                period = period_from_text(label) or period_from_text(raw_url)
+                if period not in periods:
+                    continue
+                url = urljoin(page_url, html_lib.unescape(raw_url))
+                found.append(Disclosure(
+                    amc="boi", period=period, url=url,
+                    filename=_filename_from_url(url),
+                    scheme=label.strip(),
+                    headers={
+                        "User-Agent": "Mozilla/5.0",
+                        "Accept": "*/*",
+                        "Referer": page_url,
+                    },
+                ))
+        except Exception as exc:
+            print("BOI_ADVISORKHOJ_FALLBACK_FAILED", str(exc)[:180])
     print("AMC_CUSTOM_DISCOVERY", "boi", "files", len(found),
           "requested_months", len(periods))
     return found
@@ -532,7 +565,8 @@ def discover_canararobeco_disclosures(sess, periods):
             url="https://www.canararobeco.com/wp-content/uploads/2025/02/final-factsheet-jan-24.pdf",
             filename="canara_emerging_equities_2024-01.pdf",
             scheme="Canara Robeco Emerging Equities Fund",
-            headers={"User-Agent": headers["User-Agent"], "Accept": "application/pdf"},
+            headers={"User-Agent": headers["User-Agent"], "Accept": "application/pdf",
+                     "Referer": "https://www.canararobeco.com/"},
         ))
     print("AMC_CUSTOM_DISCOVERY", "canararobeco", "files", len(found),
           "requested_months", len(periods))
@@ -956,11 +990,12 @@ def main():
                     with urlopen(request, timeout=45) as response:
                         body = response.read()
             elif canara_pdf:
-                request = Request(disclosure.url, headers=headers, method="GET")
-                with urlopen(request, timeout=60) as response:
-                    body = response.read()
+                local_session = session("chrome")
+                response = local_session.get(disclosure.url, headers=headers, timeout=60)
+                response.raise_for_status()
+                body = response.content
             else:
-                local_session = session(getattr(mod, "IMPERSONATE", None))
+                local_session = sess if slug == "boi" else session(getattr(mod, "IMPERSONATE", None))
                 local_alt = session("chrome")
                 response = local_session.request(
                     disclosure.method, disclosure.url,
