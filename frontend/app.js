@@ -861,7 +861,28 @@
         const link=document.createElement("a");link.href=x.source_url;link.target="_blank";link.rel="noopener noreferrer";
         link.textContent="Open source ↗";source.append(link);
       }
-      tr.title=x.detail||"";
+      tr.title=(x.detail||"")+" · Click for coverage explanation";
+      const historyGap = x.dataset==="Mutual-fund portfolio snapshots" || x.dataset==="Monthly fund holding changes";
+      if(historyGap){
+        tr.classList.add("health-clickable");
+        tr.setAttribute("aria-expanded","false");
+        tr.addEventListener("click",()=>{
+          const existing=body.querySelector('[data-health-explanation="'+CSS.escape(x.dataset)+'"]');
+          if(existing){existing.remove();tr.setAttribute("aria-expanded","false");return;}
+          body.querySelectorAll(".health-explanation-row").forEach(row=>row.remove());
+          body.querySelectorAll(".health-clickable").forEach(row=>row.setAttribute("aria-expanded","false"));
+          const detail=document.createElement("tr");
+          detail.className="health-explanation-row";
+          detail.dataset.healthExplanation=x.dataset;
+          const cell=document.createElement("td");cell.colSpan=8;
+          const heading=document.createElement("strong");
+          heading.textContent="Why can older monthly records be missing?";
+          const message=document.createElement("p");
+          message.textContent="Some historical AMC portfolio disclosures could not be added reliably. Invesco’s older monthly holdings documents were not successfully retrieved by the importer. Bandhan documents were retrieved and parsed, but some scheme names did not match the tracker’s scheme records. This is a source-retrieval and scheme-matching limitation—not evidence that the funds held zero shares. Recent reported months remain available; older gaps are left blank rather than estimated or filled with zero. Historical coverage may therefore vary by fund and month.";
+          cell.append(heading,message);detail.append(cell);
+          tr.after(detail);tr.setAttribute("aria-expanded","true");
+        });
+      }
       body.append(tr);
     });
   }
