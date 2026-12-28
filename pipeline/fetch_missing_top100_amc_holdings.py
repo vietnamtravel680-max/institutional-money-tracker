@@ -450,6 +450,13 @@ def _kotak_url(value):
     if not re.search(r"\.(xlsx|xls)(?:\?|$|#)", value, re.I):
         return None
     if value.startswith("http://") or value.startswith("https://"):
+        parsed = urlparse(value)
+        if parsed.hostname == "vatseelabs.s3.ap-south-1.amazonaws.com":
+            # Kotak migrated its portfolio files to the first-party S3 alias.
+            # Old Advisorkhoj links still expose the legacy bucket hostname,
+            # which returns 403 to CI even though the same object is available
+            # through Kotak's current download host.
+            return urlunparse(parsed._replace(netloc="vatseelabs-s3.kotakmf.com"))
         return value
     if value.startswith("FAD/") or value.startswith("FormsDownloads/"):
         return urljoin("https://vatseelabs-s3.kotakmf.com/", value.lstrip("/"))
