@@ -207,7 +207,7 @@ def discover_bandhan_disclosures(sess, funds, periods):
                 url = urljoin(base + "/", url)
                 if url not in seen:
                     seen.add(url)
-                    scheme = docname if docname else title
+                    scheme = (title + " " + docname).strip()
                     found.append(Disclosure(
                         amc="bandhan", period=period, url=url,
                         filename=_filename_from_url(url), scheme=scheme,
@@ -484,7 +484,11 @@ def main():
         sess = session(getattr(mod, "IMPERSONATE", None))
         alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
 
-        custom_disclosures = discover_custom_disclosures(slug, sess, funds, needed_periods)
+        try:
+            custom_disclosures = discover_custom_disclosures(slug, sess, funds, needed_periods)
+        except Exception as exc:
+            print("AMC_CUSTOM_DISCOVERY_FAILED", slug, str(exc)[:300])
+            custom_disclosures = None
         disclosures = list(custom_disclosures or [])
         manifest_path = os.path.join(upstream_dir, "portfolio", "manifest", slug + ".csv")
         if custom_disclosures is None or not disclosures:
@@ -506,8 +510,7 @@ def main():
                 (slug == "hdfc" and "equity" in descriptor and "debt" not in descriptor and "fmp" not in descriptor)
                 or (slug == "canararobeco" and ("equity" in descriptor or "equities" in descriptor) and "debt" not in descriptor)
                 or (slug == "sbi" and "equitydebt" in descriptor)
-                # Bandhan's consolidated equity/hybrid files can contain several schemes.
-                or (slug == "bandhan" and ("equity" in descriptor or "hybrid" in descriptor))
+
             )
 
         def covers_fund(disclosure, fund):
