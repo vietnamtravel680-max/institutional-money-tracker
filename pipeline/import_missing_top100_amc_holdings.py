@@ -87,7 +87,6 @@ def main():
     client = create_client(
         os.environ["SUPABASE_URL"],
         os.environ["SUPABASE_SERVICE_ROLE_KEY"],
-        request_timeout=180,
     )
     targets = missing_pairs(client)
     if not targets:
