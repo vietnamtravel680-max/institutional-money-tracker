@@ -185,17 +185,21 @@ try {
     const name=document.querySelector("#selected-fund-name")?.textContent?.trim();
     return name && name!=="Select a fund from the Top 100 ranking" &&
       document.querySelectorAll("#fund-nav-chart path.series-line").length > 0 &&
-      document.querySelectorAll("#fund-aum-chart rect.bar-mark").length > 0;
+      document.querySelectorAll("#fund-aum-chart rect.bar-mark").length > 0 &&
+      document.querySelectorAll("#fund-positions-body tr[data-isin]").length >= 10 &&
+      document.querySelectorAll("#fund-changes-body tr[data-isin]").length >= 5;
   },undefined,{timeout:90000});
   const fundMetrics=await page.evaluate(()=>({
     selectedFund:document.querySelector("#selected-fund-name")?.textContent?.trim()||null,
     navLines:document.querySelectorAll("#fund-nav-chart path.series-line").length,
     aumBars:document.querySelectorAll("#fund-aum-chart rect.bar-mark").length,
     navAxisLabels:Array.from(document.querySelectorAll("#fund-nav-chart text.axis-text")).map(x=>x.textContent),
-    positionRows:document.querySelectorAll("#fund-positions-body tr").length,
-    changeRows:document.querySelectorAll("#fund-changes-body tr").length
+    positionRows:document.querySelectorAll("#fund-positions-body tr[data-isin]").length,
+    changeRows:document.querySelectorAll("#fund-changes-body tr[data-isin]").length
   }));
   if(fundMetrics.navLines<1 || fundMetrics.aumBars<1) throw new Error("Fund NAV/AUM charts failed.");
+  if(fundMetrics.positionRows<10 || fundMetrics.changeRows<5)
+    throw new Error("Fund holdings/change detail tables did not finish loading: "+JSON.stringify(fundMetrics));
   const navDateTicks=fundMetrics.navAxisLabels.filter(x=>/^\d{2}\s+[A-Za-z]/.test(x));
   if(navDateTicks.length<3 || navDateTicks.some(x=>!/^[0-9]{2}\s+[A-Za-z]{3}\s+'[0-9]{2}$/.test(x))) throw new Error("Daily NAV chart x-axis has inconsistent day-month-year ticks: "+JSON.stringify(navDateTicks));
   if(fundMetrics.navAxisLabels.some(x=>x.startsWith("₹"))) throw new Error("Rebased NAV index axis is incorrectly formatted as currency: "+JSON.stringify(fundMetrics.navAxisLabels));
