@@ -23,7 +23,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v4"
+PARSER = "amc-official-adapter-gap-backfill-v5"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -252,11 +252,14 @@ def discover_bandhan_disclosures(sess, funds, periods):
     counts = defaultdict(int)
     no_growth_pages = 0
     target_months = set(periods)
-    for page in range(1, 121):
-        request = Request(f"{api}?page={page}&per_page=100", headers=headers)
+    for page in range(1, 61):
         try:
-            with urlopen(request, timeout=45) as response:
-                payload = json.loads(response.read().decode("utf-8", "ignore"))
+            response = sess.get(
+                api, params={"page": page, "per_page": 100},
+                headers=headers, timeout=20,
+            )
+            response.raise_for_status()
+            payload = response.json()
         except Exception as exc:
             print("BANDHAN_CMS_PAGE_FAILED", page, str(exc)[:180])
             break
@@ -305,7 +308,8 @@ def discover_bandhan_disclosures(sess, funds, periods):
                 scheme=title, headers=download_headers,
             ))
         no_growth_pages = no_growth_pages + 1 if dict(counts) == before else 0
-        if all(counts[p] >= 78 for p in target_months) or no_growth_pages >= 20:
+        print("BANDHAN_PAGE_PROGRESS", page, dict(sorted(counts.items())), flush=True)
+        if all(counts[p] >= 70 for p in target_months) or no_growth_pages >= 8:
             break
     print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
           "files_by_period", dict(sorted(counts.items())),
