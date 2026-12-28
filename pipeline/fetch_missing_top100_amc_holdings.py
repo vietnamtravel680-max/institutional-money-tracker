@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v19"
+PARSER = "amc-official-adapter-gap-backfill-v20"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -1293,28 +1293,33 @@ def main():
                     with urlopen(request, timeout=45) as response:
                         body = response.read()
             elif canara_pdf or invesco_pdf or invesco_text:
-                local_session = session("chrome")
                 request_url = (
                     getattr(disclosure, "download_url", disclosure.url)
                     if invesco_text else disclosure.url
                 )
-                timeout = 45 if invesco_text else 60
-                response = local_session.get(request_url, headers=headers, timeout=timeout)
-                if response.status_code == 403 and invesco_text:
-                    # Retry Jina's browser renderer once if its direct fetch is blocked.
-                    browser_headers = {**headers, "X-Engine": "cf-browser-rendering"}
-                    response = local_session.get(
-                        request_url, headers=browser_headers, timeout=timeout
-                    )
-                elif response.status_code == 403:
-                    response = sess.get(disclosure.url, headers=headers, timeout=timeout)
-                response.raise_for_status()
-                body = response.content
-                if canara_pdf or invesco_pdf:
-                    if body[:5] != b"%PDF-":
+                if invesco_text:
+                    timeout = 45
+                    request = Request(request_url, headers=headers, method="GET")
+                    try:
+                        with urlopen(request, timeout=timeout) as response:
+                            body = response.read()
+                    except Exception:
+                        # Retry through Jina's browser renderer over HTTP/1.1.
+                        browser_headers = {**headers, "X-Engine": "cf-browser-rendering"}
+                        request = Request(request_url, headers=browser_headers, method="GET")
+                        with urlopen(request, timeout=timeout) as response:
+                            body = response.read()
+                    if len(body) < 512:
+                        raise ValueError(f"Jina Reader returned too little text ({len(body)} bytes)")
+                else:
+                    local_session = session("chrome")
+                    response = local_session.get(disclosure.url, headers=headers, timeout=60)
+                    if response.status_code == 403:
+                        response = sess.get(disclosure.url, headers=headers, timeout=60)
+                    response.raise_for_status()
+                    body = response.content
+                    if (canara_pdf or invesco_pdf) and body[:5] != b"%PDF-":
                         raise ValueError(f"not a PDF disclosure ({len(body)} bytes)")
-                elif invesco_text and len(body) < 512:
-                    raise ValueError(f"Jina Reader returned too little text ({len(body)} bytes)")
             else:
                 local_session = sess if slug == "boi" else session(getattr(mod, "IMPERSONATE", None))
                 local_alt = session("chrome")
