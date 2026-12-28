@@ -137,7 +137,7 @@ def main():
             category_file = (
                 (slug == "hdfc" and "equity" in descriptor and "debt" not in descriptor and "fmp" not in descriptor)
                 or (slug == "canararobeco" and "equity" in descriptor and "debt" not in descriptor)
-                or (slug == "sbi" and "equityanddebt" in descriptor)
+                or (slug == "sbi" and "equitydebt" in descriptor)
             )
             if not getattr(d, "scheme", "") or category_file or any(t and t in descriptor for t in tokens):
                 selected.append(d)
