@@ -236,17 +236,17 @@
     drawLineChart("stock-ownership-chart",dates,chooseSeries([
       {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiPct)},
       {name:"Total DII (includes MF)",color:"#159b82",values:visible.map(q=>q.diiPct)},
-      {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfPct)}
+      {name:"MF component (included in DII)",color:"#a67ed4",values:visible.map(q=>q.mfPct)}
     ]),{valueFormat:v=>Number(v).toFixed(1)+"%"});
     drawLineChart("stock-shares-chart",dates,chooseSeries([
       {name:"FII / FPI",color:"#3978d7",values:visible.map(q=>q.fiiShares==null?null:Number(q.fiiShares)/1e7)},
       {name:"Total DII (includes MF)",color:"#159b82",values:visible.map(q=>q.diiShares==null?null:Number(q.diiShares)/1e7)},
-      {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfShares==null?null:Number(q.mfShares)/1e7)}
+      {name:"MF component (included in DII)",color:"#a67ed4",values:visible.map(q=>q.mfShares==null?null:Number(q.mfShares)/1e7)}
     ]),{valueFormat:v=>Number(v).toFixed(1)});
     drawGroupedBarChart("stock-value-chart",dates,chooseSeries([
       {name:"FII / FPI position value",color:"#3978d7",values:visible.map(q=>q.fiiValueCr)},
       {name:"Total DII position value (includes MF)",color:"#159b82",values:visible.map(q=>q.diiValueCr)},
-      {name:"Mutual funds within DII",color:"#a67ed4",values:visible.map(q=>q.mfValueCr)}
+      {name:"MF component (included in DII)",color:"#a67ed4",values:visible.map(q=>q.mfValueCr)}
     ]),{height:280,valueFormat:v=>Number(v).toFixed(0)+" Cr"});
     drawGroupedBarChart("stock-change-chart",dates,chooseSeries([
       {name:"FII / FPI change equivalent",color:"#3978d7",values:visible.map(q=>q.fiiDeltaValueCr)},
