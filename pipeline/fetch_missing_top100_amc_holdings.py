@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import defaultdict
 from datetime import date
-from urllib.parse import urlencode, urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse, urlunparse
 from urllib.request import Request, urlopen
 from disclosure_date import extract_dates, extract_year_month
 
@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v10"
+PARSER = "amc-official-adapter-gap-backfill-v11"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -120,41 +120,111 @@ def _filename_from_url(url):
 
 
 def discover_invesco_disclosures(sess, funds, periods):
-    """Use the official Sitefinity API, trying both canonical hosts."""
-    bases = ["https://www.invescomutualfund.com", "https://invescomutualfund.com"]
+    """Find official Invesco factsheet PDFs and use them as historical holdings sources."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         ),
+        "Accept": "text/html,application/xhtml+xml,application/pdf,*/*",
+        "Referer": "https://www.invescomutualfund.com/literature-forms/monthly-holdings",
+    }
+    pages = [
+        "https://www.invescomutualfund.com/literature-forms/factsheets",
+        "https://www.advisorkhoj.com/form-download-centre/1000/Invesco-Mutual-Fund/Monthly-Portfolio-Disclosures",
+    ]
+    found_by_period = {}
+    for page_url in pages:
+        try:
+            response = sess.get(page_url, headers=headers, timeout=45)
+            if response.status_code == 403:
+                response = session("chrome").get(page_url, headers=headers, timeout=45)
+            response.raise_for_status()
+            page_html = response.text or ""
+        except Exception as exc:
+            print("INVESCO_FACTSHEET_INDEX_FAILED", page_url, str(exc)[:180])
+            continue
+
+        # Advisorkhoj keeps a month-by-month index of links to Invesco-hosted
+        # factsheet PDFs. Limit that page to its factsheet section so unrelated
+        # PDFs (KIMs, presentations, SIDs) are never treated as portfolios.
+        if "advisorkhoj.com" in page_url:
+            lower = page_html.lower()
+            section_start = lower.find("invesco fund fact sheets")
+            section_end = lower.find("invesco monthly portfolio disclosures", section_start + 1)
+            if section_start >= 0:
+                page_html = page_html[section_start:section_end if section_end > section_start else None]
+
+        for match in re.finditer(
+            r"<a\\b(?P<attrs>[^>]*)>(?P<body>.*?)</a>",
+            page_html, re.I | re.S,
+        ):
+            attrs = match.group("attrs")
+            href_match = re.search(
+                r"""(?:href|data-href|data-url)\\s*=\\s*["']([^"']+)["']""",
+                attrs, re.I,
+            )
+            if not href_match:
+                continue
+            raw_url = html_lib.unescape(href_match.group(1).strip())
+            if ".pdf" not in raw_url.lower():
+                continue
+            body_text = html_lib.unescape(re.sub(r"<[^>]+>", " ", match.group("body")))
+            context_start = max(0, match.start() - 450)
+            context_end = min(len(page_html), match.end() + 250)
+            context = html_lib.unescape(re.sub(
+                r"<[^>]+>", " ", page_html[context_start:context_end]
+            ))
+            period = period_from_text(body_text + " " + context + " " + raw_url)
+            if period not in periods or period in found_by_period:
+                continue
+            url = urljoin(page_url, raw_url)
+            filename = _filename_from_url(url)
+            if not filename.lower().endswith(".pdf"):
+                filename = f"invesco_factsheet_{period}.pdf"
+            found_by_period[period] = Disclosure(
+                amc="invesco", period=period, url=url,
+                filename=filename, scheme="",
+                headers={**headers, "Accept": "application/pdf,*/*"},
+            )
+
+        print("INVESCO_FACTSHEET_INDEX", page_url,
+              "matched_months", len(found_by_period))
+
+    found = [found_by_period[p] for p in sorted(found_by_period)]
+    if found:
+        print("AMC_CUSTOM_DISCOVERY", "invesco", "factsheet_pdfs", len(found),
+              "periods", [d.period for d in found])
+        return found
+
+    # Retain the legacy API as a last resort for environments where the
+    # public factsheet archive is temporarily unavailable.
+    print("INVESCO_FACTSHEET_INDEX_EMPTY", "trying legacy Sitefinity API")
+    bases = ["https://www.invescomutualfund.com", "https://invescomutualfund.com"]
+    api_headers = {
+        **headers,
         "Accept": "application/json, text/plain, */*",
         "Referer": "https://www.invescomutualfund.com/literature-and-form?tab=Complete",
     }
 
     def get_json(url):
-        request = Request(url, headers=headers, method="GET")
-        with urlopen(request, timeout=25) as response:
+        request = Request(url, headers=api_headers, method="GET")
+        with urlopen(request, timeout=12) as response:
             return json.loads(response.read().decode("utf-8", "ignore"))
 
     base = None
     classifications = None
     errors = []
     for candidate in bases:
-        for suffix in (
-            "/api/ClassificationCompleteMonthlyHoldings",
-            "/api/ClassificationCompleteMonthlyHoldings?page=Holding",
-        ):
-            try:
-                result = get_json(candidate + suffix)
-                if isinstance(result, list) and result:
-                    base, classifications = candidate, result
-                    break
-            except Exception as exc:
-                errors.append(str(exc)[:120])
-        if base:
-            break
+        try:
+            result = get_json(candidate + "/api/ClassificationCompleteMonthlyHoldings")
+            if isinstance(result, list) and result:
+                base, classifications = candidate, result
+                break
+        except Exception as exc:
+            errors.append(str(exc)[:120])
     if not base:
-        print("AMC_SOURCE_BLOCKED", "invesco", "classification API",
+        print("AMC_SOURCE_BLOCKED", "invesco", "factsheet archive and API",
               "; ".join(errors[:3]))
         return []
 
@@ -171,18 +241,16 @@ def discover_invesco_disclosures(sess, funds, periods):
         for period in fund.get("missing_periods") or []:
             if period in periods:
                 target_by_year[period[:4]].append((fund, period, tokens))
-
     found, seen = [], set()
     for year, targets in sorted(target_by_year.items()):
         for category in classifications:
             slug = str(category.get("FunClassificationValue") or "").strip()
             if not slug or slug.lower() == "select":
                 continue
-            query = urlencode({"year": year, "classification": slug})
             try:
-                rows = get_json(f"{base}/api/CompleteMonthlyHoldings?{query}")
+                rows = get_json(f"{base}/api/CompleteMonthlyHoldings?{urlencode({'year': year, 'classification': slug})}")
             except Exception as exc:
-                print("INVESCO_CLASSIFICATION_FAILED", year, slug, str(exc)[:160])
+                print("INVESCO_CLASSIFICATION_FAILED", year, slug, str(exc)[:120])
                 continue
             if not isinstance(rows, list):
                 continue
@@ -192,7 +260,7 @@ def discover_invesco_disclosures(sess, funds, periods):
                 actual_name = str(row.get("Name") or "").strip()
                 actual_token = norm(actual_name)
                 for fund, period, tokens in targets:
-                    if not actual_token or actual_token not in tokens:
+                    if actual_token not in tokens:
                         continue
                     raw_url = str(row.get(month_fields.get(int(period[5:7]), "")) or "").strip()
                     if not raw_url or "sample-file" in raw_url.lower():
@@ -205,36 +273,11 @@ def discover_invesco_disclosures(sess, funds, periods):
                     disclosure = Disclosure(
                         amc="invesco", period=period, url=url,
                         filename=_filename_from_url(url), scheme=actual_name,
-                        headers={
-                            "User-Agent": headers["User-Agent"],
-                            "Accept": "*/*",
-                            "Referer": headers["Referer"],
-                        },
+                        headers={**api_headers, "Accept": "*/*"},
                     )
                     disclosure.fund_id = fund["id"]
                     found.append(disclosure)
-
-    blocked_funds = set()
-    for fund in funds:
-        sample = next((d for d in found if d.fund_id == fund["id"]), None)
-        if sample is None:
-            blocked_funds.add(fund["id"])
-            print("INVESCO_NO_SOURCE_FILES", fund.get("scheme_name"))
-            continue
-        try:
-            request = Request(sample.url, headers=sample.headers, method="GET")
-            with urlopen(request, timeout=25) as response:
-                body = response.read()
-            valid_xls = body[:2] == b"PK" or body[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-            if len(body) < 512 or not valid_xls:
-                raise ValueError("AMC URL did not return an Excel workbook")
-            sample.cached_body = body
-        except Exception as exc:
-            blocked_funds.add(fund["id"])
-            print("AMC_SOURCE_BLOCKED", "invesco", fund.get("scheme_name"), str(exc)[:180])
-    found = [d for d in found if d.fund_id not in blocked_funds]
-    print("AMC_CUSTOM_DISCOVERY", "invesco", "files", len(found),
-          "blocked_funds", len(blocked_funds), "requested_months", len(periods))
+    print("AMC_CUSTOM_DISCOVERY", "invesco", "legacy_api_files", len(found))
     return found
 
 
@@ -975,19 +1018,24 @@ def main():
         def fetch_and_parse(disclosure):
             headers = dict(getattr(disclosure, "headers", None) or {})
             canara_pdf = slug == "canararobeco" and disclosure.filename.lower().endswith(".pdf")
+            invesco_pdf = slug == "invesco" and disclosure.filename.lower().endswith(".pdf")
             cached_body = getattr(disclosure, "cached_body", None)
-            if slug == "invesco":
+            if slug == "invesco" and not invesco_pdf:
                 if cached_body is not None:
                     body = cached_body
                 else:
                     request = Request(disclosure.url, headers=headers, method=disclosure.method)
                     with urlopen(request, timeout=45) as response:
                         body = response.read()
-            elif canara_pdf:
+            elif canara_pdf or invesco_pdf:
                 local_session = session("chrome")
                 response = local_session.get(disclosure.url, headers=headers, timeout=60)
+                if response.status_code == 403:
+                    response = sess.get(disclosure.url, headers=headers, timeout=60)
                 response.raise_for_status()
                 body = response.content
+                if body[:5] != b"%PDF-":
+                    raise ValueError(f"not a PDF disclosure ({len(body)} bytes)")
             else:
                 local_session = sess if slug == "boi" else session(getattr(mod, "IMPERSONATE", None))
                 local_alt = session("chrome")
@@ -1041,6 +1089,10 @@ def main():
             if canara_pdf:
                 parsed = parse_canara_factsheet_pdf(
                     body, disclosure.period, disclosure.scheme, disclosure.filename
+                )
+            elif invesco_pdf:
+                parsed = parse_invesco_factsheet_pdf(
+                    body, disclosure.period, funds, disclosure.filename
                 )
             else:
                 if body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower():
