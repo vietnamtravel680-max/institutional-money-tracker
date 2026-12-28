@@ -22,7 +22,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v2"
+PARSER = "amc-official-adapter-gap-backfill-v3"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -237,23 +237,36 @@ def discover_invesco_disclosures(sess, funds, periods):
 
 
 def discover_bandhan_disclosures(sess, funds, periods):
+    """Download all monthly scheme files for only the missing target months.
+
+    The CMS catalogue's title metadata is not reliably scheme-specific, so
+    matching on titles prematurely omitted equity scheme files. The parser
+    identifies the scheme inside each workbook; the importer then keeps only
+    the two missing Top-100 funds.
+    """
     base = "https://cmsnew.bandhanmutual.com"
     api = f"{base}/wp-json/finance-api/v1/posts/monthly-portfolios"
     referer = "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly"
-    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json, text/plain, */*",
-               "Referer": referer}
+    headers = {
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": referer,
+    }
     download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
-    found, seen, found_pairs = [], set(), set()
-    target_pairs = {(f["id"], p) for f in funds for p in f["missing_periods"]}
+    found, seen = [], set()
+    counts = defaultdict(int)
     no_growth = 0
     for page in range(1, 121):
-        r = sess.get(api, params={"page": page, "per_page": 100}, headers=headers, timeout=90)
-        r.raise_for_status()
-        payload = r.json()
+        response = sess.get(
+            api, params={"page": page, "per_page": 100},
+            headers=headers, timeout=45,
+        )
+        response.raise_for_status()
+        payload = response.json()
         rows = payload.get("data") if isinstance(payload, dict) else []
         if not isinstance(rows, list) or not rows:
             break
-        before = len(found)
+        before = sum(counts.values())
         for row in rows:
             if not isinstance(row, dict):
                 continue
@@ -266,34 +279,33 @@ def discover_bandhan_disclosures(sess, funds, periods):
                 if not isinstance(item, dict):
                     continue
                 link = item.get("document_link") or {}
-                url = (link.get("url") if isinstance(link, dict) else None) or item.get("url") or ""
-                url = str(url).strip()
-                if not url:
+                raw_url = (link.get("url") if isinstance(link, dict) else None) or item.get("url") or ""
+                raw_url = str(raw_url).strip()
+                if not raw_url:
                     continue
                 docname = str(item.get("document_name") or item.get("name") or "")
-                period = period_from_text(title + " " + docname + " " + url)
+                period = period_from_text(title + " " + docname + " " + raw_url)
                 if period not in periods:
                     continue
-                row_blob = title + " " + docname + " " + url + " " + json.dumps(row, ensure_ascii=False)
-                matched = [f for f in funds if text_matches_fund(row_blob, f)]
-                if not matched:
+                url = urljoin(base + "/", raw_url)
+                if url in seen:
                     continue
-                url = urljoin(base + "/", url)
-                if url not in seen:
-                    seen.add(url)
-                    scheme = (title + " " + docname + " " + json.dumps(row, ensure_ascii=False)).strip()
-                    found.append(Disclosure(
-                        amc="bandhan", period=period, url=url,
-                        filename=_filename_from_url(url), scheme=scheme,
-                        headers=download_headers,
-                    ))
-                for fund in matched:
-                    found_pairs.add((fund["id"], period))
-        no_growth = no_growth + 1 if len(found) == before else 0
-        if target_pairs.issubset(found_pairs) or no_growth >= 30:
+                if not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", urlparse(url).path, re.I):
+                    continue
+                seen.add(url)
+                counts[period] += 1
+                found.append(Disclosure(
+                    amc="bandhan", period=period, url=url,
+                    filename=_filename_from_url(url),
+                    scheme=(title + " " + docname).strip(),
+                    headers=download_headers,
+                ))
+        no_growth = no_growth + 1 if sum(counts.values()) == before else 0
+        if all(counts[p] >= 70 for p in periods) or no_growth >= 12:
             break
     print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
-          "covered_fund_months", len(found_pairs), "target_fund_months", len(target_pairs))
+          "files_by_period", dict(sorted(counts.items())),
+          "requested_months", len(periods))
     return found
 
 
@@ -316,9 +328,10 @@ def discover_boi_disclosures(sess, periods):
     }
     download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
     try:
-        response = sess.post(api, data=json.dumps(payload), headers=headers, timeout=60)
-        response.raise_for_status()
-        outer = response.json()
+        request = Request(api, data=json.dumps(payload).encode("utf-8"),
+                          headers=headers, method="POST")
+        with urlopen(request, timeout=45) as response:
+            outer = json.loads(response.read().decode("utf-8", "ignore"))
         inner = json.loads(outer.get("d") or "{}") if isinstance(outer, dict) else {}
         docs = inner.get("Documents") if isinstance(inner, dict) else []
     except Exception as exc:
@@ -449,7 +462,7 @@ def discover_canararobeco_disclosures(sess, periods):
     if "2024-01" in periods:
         found.append(Disclosure(
             amc="canararobeco", period="2024-01",
-            url=("https://digitaldocs.canararobeco.com/digital-factsheet/"
+            url=("https://digitalassets.canararobeco.com/digital-factsheet/"
                  "2024/january/Scheme/Factsheet.pdf"),
             filename="canara_emerging_equities_2024-01.pdf",
             scheme="Canara Robeco Emerging Equities Fund",
@@ -791,7 +804,7 @@ def main():
             )
             if slug == "kotak" and "fortnightly" in descriptor and "consolidated" not in descriptor:
                 return False
-            if not scheme or is_category_file(disclosure) or slug in {"boi", "bandhan"}:
+            if not scheme or is_category_file(disclosure) or slug == "boi":
                 return True
             return any(token and token in descriptor for token in tokens_by_fund[fund["id"]])
 
@@ -896,6 +909,36 @@ def main():
                 follow = getattr(mod, "follow", None)
                 if follow:
                     body = follow(local_session, disclosure, body)
+                if slug == "boi" and body.lstrip()[:1] == b"<":
+                    html_text = body.decode("utf-8", "ignore")
+                    raw_links = re.findall(
+                        r"""(?:href|src|data-url|downloadUrl)\s*=\s*["']([^"']+)["']""",
+                        html_text, re.I,
+                    )
+                    raw_links += re.findall(
+                        r"""https?://[^"'\s<>]+\.(?:xlsx?|xlsm)(?:\?[^"'\s<>]*)?""",
+                        html_text, re.I,
+                    )
+                    resolved = False
+                    for raw_link in dict.fromkeys(raw_links):
+                        candidate = urljoin(disclosure.url, html_lib.unescape(raw_link))
+                        try:
+                            file_response = local_session.get(
+                                candidate, headers=headers, timeout=45
+                            )
+                            file_body = file_response.content or b""
+                            valid_file = file_body[:2] == b"PK" or file_body[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+                            if file_response.status_code == 200 and len(file_body) > 512 and valid_file:
+                                body = file_body
+                                print("BOI_RESOLVED_HTML_DOWNLOAD", disclosure.period, candidate)
+                                resolved = True
+                                break
+                        except Exception:
+                            continue
+                    if not resolved:
+                        print("BOI_HTML_DEBUG", disclosure.period, disclosure.url,
+                              "links", raw_links[:12],
+                              "preview", html_text[:500].replace("\\n", " "))
             if len(body) < 512:
                 raise ValueError(f"response too small ({len(body)} bytes)")
             save(disclosure, body)
