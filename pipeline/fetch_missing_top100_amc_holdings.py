@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v11"
+PARSER = "amc-official-adapter-gap-backfill-v12"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -156,12 +156,12 @@ def discover_invesco_disclosures(sess, funds, periods):
                 page_html = page_html[section_start:section_end if section_end > section_start else None]
 
         for match in re.finditer(
-            r"<a\\b(?P<attrs>[^>]*)>(?P<body>.*?)</a>",
+            r"<a\b(?P<attrs>[^>]*)>(?P<body>.*?)</a>",
             page_html, re.I | re.S,
         ):
             attrs = match.group("attrs")
             href_match = re.search(
-                r"""(?:href|data-href|data-url)\\s*=\\s*["']([^"']+)["']""",
+                r"""(?:href|data-href|data-url)\s*=\s*["']([^"']+)["']""",
                 attrs, re.I,
             )
             if not href_match:
@@ -629,6 +629,104 @@ def parse_canara_factsheet_pdf(body, period, scheme, filename):
     print("CANARA_FACTSHEET_ROWS", period, len(holdings),
           [h.name for h in holdings[:12]])
     return holdings
+
+
+def parse_invesco_factsheet_pdf(body, period, funds, filename):
+    """Extract full scheme portfolio tables from Invesco's official monthly factsheet."""
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    reader = PdfReader(BytesIO(body))
+    out = []
+    for fund in funds:
+        if period not in (fund.get("missing_periods") or []):
+            continue
+        scheme = str(fund.get("scheme_name") or "").strip()
+        token = norm(scheme)
+        tokens = {token, *(norm(x) for x in SCHEME_ALIASES.get(token, []))}
+        matched_rows = []
+        seen_names = set()
+        for page in reader.pages:
+            try:
+                page_text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
+            except TypeError:
+                page_text = page.extract_text() or ""
+            if not any(t and t in norm(page_text) for t in tokens):
+                continue
+            if period not in (fund.get("missing_periods") or []):
+                continue
+            portfolio = re.search(
+                r"(?im)^\s*(?:##\s*)?Portfolio(?:\s*\(As on[^\n]*\))?\s*$",
+                page_text,
+            )
+            if not portfolio:
+                continue
+            tail = page_text[portfolio.end():]
+            stop = re.search(
+                r"(?i)\b(industry classification|idcw distribution|portfolio turnover ratio|"
+                r"scheme riskometer|benchmark riskometer)\b",
+                tail,
+            )
+            if stop:
+                tail = tail[:stop.start()]
+            aum_match = re.search(
+                r"(?i)\bAuM\s+as\s+on\b.{0,160}?₹\s*([\d,]+(?:\.\d+)?)\s*crores?",
+                page_text,
+            )
+            aum_crore = float(aum_match.group(1).replace(",", "")) if aum_match else None
+            for line in [x.strip() for x in tail.splitlines() if x.strip()]:
+                low = line.lower()
+                if any(x in low for x in (
+                    "no. of holdings", "% of net assets", "portfolio holdings",
+                    "industry classification", "asset allocation",
+                )):
+                    continue
+                if low.startswith((
+                    "equity & equity related instruments", "cash & cash equivalent",
+                    "preference shares", "mutual fund units", "total ",
+                )):
+                    continue
+                weights = list(re.finditer(
+                    r"(?<![\w.])(\d{1,3}(?:\.\d{1,4})?)\s*%?(?![\w.])",
+                    line,
+                ))
+                pairs = []
+                if len(weights) >= 2:
+                    first, second = weights[0], weights[1]
+                    pairs.append((line[:first.start()].strip(" -|"), float(first.group(1))))
+                    pairs.append((line[first.end():second.start()].strip(" -|"), float(second.group(1))))
+                elif len(weights) == 1:
+                    one = weights[0]
+                    pairs.append((line[:one.start()].strip(" -|"), float(one.group(1))))
+                for name, weight in pairs:
+                    name = re.sub(r"^\d+\s+", "", name).strip()
+                    key = norm(name)
+                    if not name or not key or key in seen_names or not (0 < weight <= 100):
+                        continue
+                    if any(x in key for x in (
+                        "equityandequityrelatedinstruments", "cashandcashequivalent",
+                        "preference shares", "mutualfundunits", "portfolioholdings",
+                    )):
+                        continue
+                    seen_names.add(key)
+                    # AuM is in crore; portfolio_snapshot market values are in INR lakh.
+                    market_value_lakh = (aum_crore * weight) if aum_crore is not None else None
+                    matched_rows.append(Holding(
+                        amc="invesco", period=period,
+                        as_on=month_end(period).isoformat(), scheme=scheme,
+                        sheet="FACTSHEET_PORTFOLIO", name=name, isin="",
+                        quantity=None, market_value_lakh=market_value_lakh,
+                        pct_nav=weight, source=filename,
+                    ))
+        if not matched_rows:
+            print("INVESCO_FACTSHEET_NO_ROWS", period, scheme)
+        else:
+            print("INVESCO_FACTSHEET_ROWS", period, scheme, len(matched_rows),
+                  [h.name for h in matched_rows[:5]])
+            out.extend(matched_rows)
+    if not out:
+        raise ValueError(f"Invesco factsheet yielded no target scheme rows for {period}")
+    return out
 
 
 def discover_kotak_disclosures(sess, funds, periods):
