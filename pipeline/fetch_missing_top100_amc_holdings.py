@@ -23,7 +23,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v8"
+PARSER = "amc-official-adapter-gap-backfill-v9"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -719,6 +719,47 @@ def discover_kotak_disclosures(sess, funds, periods):
     except Exception as exc:
         print("KOTAK_API_DISCOVERY_FAILED", str(exc)[:220])
 
+    # Advisorkhoj indexes the public consolidated Kotak workbook links when
+    # Kotak's Forms API is unavailable to automated clients.
+    ak_page = "https://www.advisorkhoj.com/form-download-centre/Mutual-Funds/Kotak-Mahindra-Mutual-Fund"
+    ak_headers = {
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "text/html,application/xhtml+xml,*/*",
+        "Referer": "https://www.advisorkhoj.com/",
+    }
+    try:
+        ak_response = sess.get(ak_page, headers=ak_headers, timeout=30)
+        ak_response.raise_for_status()
+        anchors = re.findall(
+            r"""<a\b[^>]*href=["']([^"']+\.(?:xlsx?|xlsm)(?:\?[^"']*)?)["'][^>]*>(.*?)</a>""",
+            ak_response.text, re.I | re.S,
+        )
+        for raw_url, raw_label in anchors:
+            label = html_lib.unescape(re.sub(r"<[^>]+>", " ", raw_label)).strip()
+            if "fortnightly" in label.lower():
+                continue
+            period = period_from_text(label + " " + raw_url)
+            if period not in periods:
+                continue
+            if "consolidated" not in raw_url.lower() and "monthly portfolio" not in label.lower():
+                continue
+            url = urljoin(ak_page, html_lib.unescape(raw_url))
+            if any(d.period == period and "consolidated" in
+                   (getattr(d, "filename", "") + " " + getattr(d, "url", "")).lower()
+                   for d in found):
+                continue
+            found.append(Disclosure(
+                amc="kotak", period=period, url=url,
+                filename=_filename_from_url(url), scheme=label,
+                headers={
+                    "User-Agent": "Mozilla/5.0", "Accept": "*/*",
+                    "Referer": ak_page,
+                },
+            ))
+            print("KOTAK_ADVISORKHOJ_FILE", period, url)
+    except Exception as exc:
+        print("KOTAK_ADVISORKHOJ_FALLBACK_FAILED", str(exc)[:180])
+
     # The Forms API sometimes lists only a debt/fortnightly workbook. Probe
     # documented public S3 naming patterns for the consolidated month-end pack.
     probe_headers = {
@@ -905,7 +946,7 @@ def main():
             )
             if slug == "kotak" and "fortnightly" in descriptor and "consolidated" not in descriptor:
                 return False
-            if not scheme or is_category_file(disclosure) or slug in {"boi", "bandhan"}:
+            if not scheme or is_category_file(disclosure) or slug in {"boi", "bandhan", "kotak"}:
                 return True
             return any(token and token in descriptor for token in tokens_by_fund[fund["id"]])
 
