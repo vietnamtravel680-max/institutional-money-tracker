@@ -23,7 +23,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v5"
+PARSER = "amc-official-adapter-gap-backfill-v6"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -311,6 +311,65 @@ def discover_bandhan_disclosures(sess, funds, periods):
         print("BANDHAN_PAGE_PROGRESS", page, dict(sorted(counts.items())), flush=True)
         if all(counts[p] >= 70 for p in target_months) or no_growth_pages >= 8:
             break
+    # Older Bandhan month-end packs are exposed on a separate fortnightly API.
+    missing_months = {p for p in target_months if counts[p] < 70}
+    if missing_months:
+        fortnightly_api = f"{base}/wp-json/finance-api/v1/posts/fortnightly"
+        fortnightly_headers = {
+            "User-Agent": "Mozilla/5.0",
+            "Accept": "application/json, text/plain, */*",
+            "Referer": "https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/fortnightly",
+        }
+        try:
+            response = sess.get(
+                fortnightly_api, params={"bypass_pagination": "true"},
+                headers=fortnightly_headers, timeout=30,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            rows = payload.get("data") if isinstance(payload, dict) else []
+        except Exception as exc:
+            print("BANDHAN_FORTNIGHTLY_FAILED", str(exc)[:180])
+            rows = []
+        seen_urls = {d.url for d in found}
+        added = 0
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict):
+                continue
+            acf = row.get("acf_fields") or row.get("acf") or {}
+            files = (acf.get("disclosure_files") or acf.get("files") or []) if isinstance(acf, dict) else []
+            if not isinstance(files, list) or not files or not isinstance(files[0], dict):
+                continue
+            first = files[0]
+            link = first.get("document_link") or {}
+            raw_url = (link.get("url") if isinstance(link, dict) else None) or first.get("url") or ""
+            raw_url = str(raw_url).strip()
+            if not raw_url:
+                continue
+            title = str(row.get("title") or "")
+            dates = extract_dates(title, raw_url)
+            if not dates:
+                continue
+            filing_date = dates[0]
+            period = f"{filing_date.year:04d}-{filing_date.month:02d}"
+            if period not in missing_months:
+                continue
+            last_day = calendar.monthrange(filing_date.year, filing_date.month)[1]
+            if filing_date.day < max(27, last_day - 3):
+                continue
+            url = urljoin(base + "/", raw_url)
+            if url in seen_urls or not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", urlparse(url).path, re.I):
+                continue
+            seen_urls.add(url)
+            counts[period] += 1
+            added += 1
+            found.append(Disclosure(
+                amc="bandhan", period=period, url=url,
+                filename=_filename_from_url(url),
+                scheme=title, headers=download_headers,
+            ))
+        print("BANDHAN_FORTNIGHTLY_FILES", added,
+              "files_by_period", dict(sorted(counts.items())))
     print("AMC_CUSTOM_DISCOVERY", "bandhan", "files", len(found),
           "files_by_period", dict(sorted(counts.items())),
           "pages_scanned", page, "requested_months", len(target_months))
