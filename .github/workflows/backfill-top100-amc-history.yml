@@ -6,6 +6,8 @@ on:
     paths:
       - "pipeline/fetch_missing_top100_amc_holdings.py"
       - "pipeline/import_missing_top100_amc_holdings.py"
+      - "pipeline/requirements.lock"
+      - "pipeline/requirements.txt"
       - ".github/workflows/backfill-top100-amc-history.yml"
   workflow_dispatch:
   workflow_run:
