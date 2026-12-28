@@ -120,9 +120,13 @@ def main():
 
     for slug, funds in sorted(grouped.items()):
         mod = mods[slug]
-        tokens = {norm(f["scheme_name"]) for f in funds}
+        tokens_by_fund = {}
         for fund in funds:
-            tokens.update(norm(alias) for alias in SCHEME_ALIASES.get(norm(fund["scheme_name"]), []))
+            name_token = norm(fund["scheme_name"])
+            tokens_by_fund[fund["id"]] = {
+                name_token,
+                *(norm(alias) for alias in SCHEME_ALIASES.get(name_token, [])),
+            }
         needed_periods = {p for f in funds for p in f["missing_periods"]}
         sess = session(getattr(mod, "IMPERSONATE", None))
         alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
@@ -140,35 +144,55 @@ def main():
                             amc=slug, period=period, url=url, filename=filename,
                             scheme=(row.get("scheme") or "").strip(),
                         ))
-        # Manifests are the source-of-truth inventory. Only fall back to live
-        # discovery when an AMC has no usable manifest entries at all.
-        if not disclosures:
+
+        def is_category_file(disclosure):
+            descriptor = norm((getattr(disclosure, "scheme", "") or "") + " " + (getattr(disclosure, "filename", "") or ""))
+            return (
+                (slug == "hdfc" and "equity" in descriptor and "debt" not in descriptor and "fmp" not in descriptor)
+                or (slug == "canararobeco" and "equity" in descriptor and "debt" not in descriptor)
+                or (slug == "sbi" and "equitydebt" in descriptor)
+            )
+
+        def covers_fund(disclosure, fund):
+            scheme = (getattr(disclosure, "scheme", "") or "").strip()
+            if not scheme or is_category_file(disclosure):
+                return True
+            descriptor = norm(scheme + " " + (getattr(disclosure, "filename", "") or ""))
+            return any(token and token in descriptor for token in tokens_by_fund[fund["id"]])
+
+        def covered_pairs(items):
+            return {
+                (fund["id"], period)
+                for fund in funds
+                for period in fund["missing_periods"]
+                if any(d.period == period and covers_fund(d, fund) for d in items)
+            }
+
+        # Use the committed source manifest first. If it lacks a specific
+        # fund/month, ask the AMC's live adapter only for those uncovered gaps.
+        uncovered_pairs = {
+            (fund["id"], period)
+            for fund in funds
+            for period in fund["missing_periods"]
+        } - covered_pairs(disclosures)
+
+        if uncovered_pairs:
             try:
-                disclosures = [
-                    d for d in mod.list_disclosures(sess)
-                    if d.period in needed_periods
-                ]
+                live = list(mod.list_disclosures(sess))
+                live = [d for d in live if d.period in {period for _, period in uncovered_pairs}]
+                disclosures.extend(live)
             except Exception as exc:
                 print("AMC_DISCOVERY_FAILED", slug, str(exc)[:300])
-                continue
 
         eligible = [
             d for d in disclosures
             if d.period in needed_periods and cutoff <= d.period <= until
         ]
-        selected = []
-        for d in eligible:
-            descriptor = norm((getattr(d, "scheme", "") or "") + " " + (getattr(d, "filename", "") or ""))
-            # Blank scheme labels identify consolidated AMC workbooks/archives.
-            # Scheme-specific files are downloaded only when their label matches
-            # one of the missing Top 100 funds.
-            category_file = (
-                (slug == "hdfc" and "equity" in descriptor and "debt" not in descriptor and "fmp" not in descriptor)
-                or (slug == "canararobeco" and "equity" in descriptor and "debt" not in descriptor)
-                or (slug == "sbi" and "equitydebt" in descriptor)
-            )
-            if not getattr(d, "scheme", "") or category_file or any(t and t in descriptor for t in tokens):
-                selected.append(d)
+        selected = [
+            d for d in eligible
+            if any(d.period == period and covers_fund(d, fund)
+                   for fund in funds for period in fund["missing_periods"])
+        ]
 
         # Keep one download per source URL and reporting period.
         seen = set()
