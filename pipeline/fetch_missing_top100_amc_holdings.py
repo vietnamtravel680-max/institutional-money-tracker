@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v16"
+PARSER = "amc-official-adapter-gap-backfill-v17"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -352,6 +352,41 @@ def discover_bandhan_disclosures(sess, funds, periods):
             add_post_files(post, "scheme")
     except Exception as exc:
         print("BANDHAN_SCHEME_ARCHIVE_FAILED", str(exc)[:220])
+
+    # The CMS index occasionally omits older individual scheme posts from its
+    # bulk response. Resolve the two known July-2024 posts directly by slug.
+    direct_slugs = [
+        "monthly-and-half-yearly-bandhan-core-equity-fund-31-july-2024",
+        "monthly-and-half-yearly-bandhan-small-cap-fund-31-july-2024",
+    ]
+    for post_slug in direct_slugs:
+        query_urls = [
+            f"{base}/scheme-portfolios?{urlencode({'search': post_slug})}",
+            f"{base.replace('/finance-api/v1/posts', '/wp/v2/posts')}?{urlencode({'slug': post_slug})}",
+        ]
+        for query_url in query_urls:
+            try:
+                response = sess.get(query_url, timeout=25)
+                response.raise_for_status()
+                payload = response.json()
+                posts = payload.get("data", []) if isinstance(payload, dict) else payload
+                if isinstance(posts, dict):
+                    posts = [posts]
+                for post in posts if isinstance(posts, list) else []:
+                    if not isinstance(post, dict):
+                        continue
+                    title = post.get("title") or ""
+                    if isinstance(title, dict):
+                        title = title.get("rendered") or ""
+                    post["title"] = title
+                    if "acf_fields" not in post:
+                        post["acf_fields"] = post.get("acf") or {}
+                    add_post_files(post, "scheme")
+            except Exception as exc:
+                print("BANDHAN_DIRECT_POST_LOOKUP_FAILED", post_slug,
+                      query_url, str(exc)[:140])
+    print("BANDHAN_DIRECT_POST_LOOKUP", "found_period_files",
+          sum(1 for d in found if d.period == "2024-07"))
 
     # Newer monthly-portfolio posts may carry consolidated workbooks.
     try:
