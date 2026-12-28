@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v15"
+PARSER = "amc-official-adapter-gap-backfill-v16"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -1248,7 +1248,7 @@ def main():
             invesco_pdf = slug == "invesco" and disclosure.filename.lower().endswith(".pdf")
             invesco_text = slug == "invesco" and disclosure.filename.lower().endswith(".txt")
             cached_body = getattr(disclosure, "cached_body", None)
-            if slug == "invesco" and not invesco_pdf:
+            if slug == "invesco" and not invesco_pdf and not invesco_text:
                 if cached_body is not None:
                     body = cached_body
                 else:
