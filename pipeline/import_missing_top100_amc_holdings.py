@@ -34,6 +34,7 @@ SCHEME_ALIASES = {
     "miraeassetlargemidcapfund": ["Mirae Asset Emerging Bluechip Fund"],
     "motilaloswalflexicapfund": ["Motilal Oswal Multicap 35 Fund"],
     "nipponindiagrowthmidcapfund": ["Nippon India Growth Fund", "Reliance Growth Fund"],
+    "nipponindiamidcapfund": ["Nippon India Growth Fund", "Reliance Growth Fund"],
     "nipponindiamulticapfund": ["Reliance Multi Cap Fund"],
     "pgimindiamidcapfund": ["PGIM India Midcap Opportunities Fund"],
     "sbifocusedfund": ["SBI Focused Equity Fund", "SBI Emerging Business Fund", "SBI Emerging Businesses Fund"],

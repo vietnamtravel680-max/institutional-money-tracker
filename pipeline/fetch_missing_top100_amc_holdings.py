@@ -39,6 +39,7 @@ SCHEME_ALIASES = {
     "miraeassetlargemidcapfund": ["Mirae Asset Emerging Bluechip Fund"],
     "motilaloswalflexicapfund": ["Motilal Oswal Multicap 35 Fund"],
     "nipponindiagrowthmidcapfund": ["Nippon India Growth Fund", "Reliance Growth Fund"],
+    "nipponindiamidcapfund": ["Nippon India Growth Fund", "Reliance Growth Fund"],
     "nipponindiamulticapfund": ["Reliance Multi Cap Fund"],
     "pgimindiamidcapfund": ["PGIM India Midcap Opportunities Fund"],
     "sbifocusedfund": ["SBI Focused Equity Fund", "SBI Emerging Business Fund", "SBI Emerging Businesses Fund"],
@@ -149,8 +150,10 @@ def main():
             descriptor = norm((getattr(disclosure, "scheme", "") or "") + " " + (getattr(disclosure, "filename", "") or ""))
             return (
                 (slug == "hdfc" and "equity" in descriptor and "debt" not in descriptor and "fmp" not in descriptor)
-                or (slug == "canararobeco" and "equity" in descriptor and "debt" not in descriptor)
+                or (slug == "canararobeco" and ("equity" in descriptor or "equities" in descriptor) and "debt" not in descriptor)
                 or (slug == "sbi" and "equitydebt" in descriptor)
+                # Bandhan's consolidated equity/hybrid files can contain several schemes.
+                or (slug == "bandhan" and ("equity" in descriptor or "hybrid" in descriptor))
             )
 
         def covers_fund(disclosure, fund):
@@ -237,8 +240,15 @@ def main():
             local_alt = session("chrome")
             headers = dict(getattr(disclosure, "headers", None) or {})
             if slug == "invesco":
-                headers.setdefault("Referer", "https://www.invescomutualfund.com/")
-                headers.setdefault("Origin", "https://www.invescomutualfund.com")
+                site = "https://www.invescomutualfund.com/"
+                headers.setdefault("Referer", site)
+                headers.setdefault("Origin", site.rstrip("/"))
+                # Warm the AMC site first so document-host cookies are available.
+                for client_session in (local_session, local_alt):
+                    try:
+                        client_session.get(site, timeout=30)
+                    except Exception:
+                        pass
             response = local_session.request(
                 disclosure.method, disclosure.url,
                 headers=headers, data=disclosure.data, timeout=45,
