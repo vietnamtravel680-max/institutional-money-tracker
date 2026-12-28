@@ -125,7 +125,9 @@ def main():
             period = filename[:-4]
             with open(os.path.join(hdir, filename), newline="", encoding="utf-8-sig") as fh:
                 for row in csv.DictReader(fh):
-                    for field in ("scheme", "sheet"):
+                    # Per-scheme AMC downloads often encode the official
+                    # scheme name in the source filename rather than a worksheet cell.
+                    for field in ("scheme", "sheet", "source"):
                         key = norm(row.get(field) or "")
                         if key:
                             by_key[(slug, period, key)].append(row)
