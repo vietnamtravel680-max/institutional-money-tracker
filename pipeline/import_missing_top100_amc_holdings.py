@@ -192,8 +192,10 @@ def main():
                         continue
                     dedup[(isin or "", name)] = row
                 clean = list(dedup.values())
-                if len(clean) < 10:
-                    no_source.append((fund["scheme_name"], report_month, len(clean)))
+                # Some legitimate funds-of-funds disclose only one or a few ETF
+                # positions. Reject empty matches, not small but valid portfolios.
+                if not clean:
+                    no_source.append((fund["scheme_name"], report_month, 0))
                     continue
 
                 out = []
