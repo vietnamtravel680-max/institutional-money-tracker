@@ -159,9 +159,10 @@ def main():
             best_keys = exact_keys
             if not best_keys:
                 fuzzy = sorted(
-                    (max(SequenceMatcher(None, token, key).ratio() for token in name_tokens), key)
-                    for key in available_keys
-                , reverse=True)
+                    ((max(SequenceMatcher(None, token, key).ratio() for token in name_tokens), key)
+                     for key in available_keys),
+                    reverse=True,
+                )
                 if fuzzy and fuzzy[0][0] >= 0.97 and (
                     len(fuzzy) == 1 or fuzzy[0][0] - fuzzy[1][0] >= 0.04
                 ):
