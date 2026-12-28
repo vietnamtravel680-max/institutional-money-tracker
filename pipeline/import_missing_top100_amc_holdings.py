@@ -13,6 +13,7 @@ from portfolio.amcs import registry
 
 BATCH = 500
 PARSER = "amc-official-adapter-gap-backfill-v1"
+# [historical-backfill] rerun remaining AMC gaps using locked dependencies and month-specific scheme matching
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
