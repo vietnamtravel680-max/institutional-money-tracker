@@ -8,7 +8,7 @@ import time
 from collections import defaultdict
 from difflib import SequenceMatcher
 
-from supabase import PostgrestClientOptions, create_client
+from supabase import create_client
 from portfolio.amcs import registry
 
 BATCH = 500
@@ -88,7 +88,6 @@ def main():
     client = create_client(
         os.environ["SUPABASE_URL"],
         os.environ["SUPABASE_SERVICE_ROLE_KEY"],
-        postgrest=PostgrestClientOptions(request_timeout=180),
     )
     targets = missing_pairs(client)
     if not targets:
