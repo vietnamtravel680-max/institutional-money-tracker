@@ -21,6 +21,7 @@ SCHEME_ALIASES = {
     "axislargemidcapfund": ["Axis Growth Opportunities Fund"],
     "axislargecapfund": ["Axis Bluechip Fund"],
     "bandhanlargemidcapfund": ["Bandhan Core Equity Fund", "IDFC Core Equity Fund"],
+    "bandhansmallcapfund": ["Bandhan Emerging Businesses Fund", "IDFC Emerging Businesses Fund"],
     "canararobecolargemidcapfund": ["Canara Robeco Emerging Equities", "Canara Robeco Emerging Equities Fund"],
     "canararobecolargecapfund": ["Canara Robeco Bluechip Equity Fund"],
     "hdfcfocusedfund": ["HDFC Focused 30 Fund"],

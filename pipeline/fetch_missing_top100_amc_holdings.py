@@ -16,7 +16,7 @@ from urllib.parse import urljoin, urlparse
 from supabase import create_client
 from portfolio.amcs import registry
 from portfolio.base import session, month_end, parse_date, Disclosure
-from portfolio.parse import FIELDS, parse_file
+from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
@@ -28,6 +28,7 @@ SCHEME_ALIASES = {
     "axislargemidcapfund": ["Axis Growth Opportunities Fund"],
     "axislargecapfund": ["Axis Bluechip Fund"],
     "bandhanlargemidcapfund": ["Bandhan Core Equity Fund", "IDFC Core Equity Fund"],
+    "bandhansmallcapfund": ["Bandhan Emerging Businesses Fund", "IDFC Emerging Businesses Fund"],
     "canararobecolargemidcapfund": ["Canara Robeco Emerging Equities", "Canara Robeco Emerging Equities Fund"],
     "canararobecolargecapfund": ["Canara Robeco Bluechip Equity Fund"],
     "hdfcfocusedfund": ["HDFC Focused 30 Fund"],
@@ -111,88 +112,54 @@ def text_matches_fund(value, fund, tokens_by_fund=None):
 
 
 def _filename_from_url(url):
-    return urlparse(url).path.rsplit("/", 1)[-1] or "portfolio.xlsx"
+    return urlparse(url).path.rsplit("/", 1)[-1] or "portfoliodef discover_invesco_disclosures(sess, funds, periods):
+    """Use the public cached holdings API when Invesco blocks cloud-hosted AMC downloads.
 
+    The manifest URL remains the official AMC source URL; fetch_url is only the
+    transport used to retrieve the same dated portfolio from the public cache.
+    """
+    manifest_path = os.path.join("portfolio", "manifest", "invesco.csv")
+    if not os.path.exists(manifest_path):
+        raise FileNotFoundError("Invesco official source manifest is unavailable")
+    manifest_rows = []
+    with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
+        manifest_rows = list(csv.DictReader(fh))
 
-def discover_invesco_disclosures(sess, funds, periods):
-    base = "https://invescomutualfund.com"
-    page_ref = f"{base}/literature-and-form?tab=Complete"
-    api_headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Referer": page_ref,
-    }
-    download_headers = {**api_headers, "Accept": "*/*"}
-    try:
-        response = sess.get(f"{base}/api/ClassificationCompleteMonthlyHoldings?page=Holding",
-                            headers=api_headers, timeout=60)
-        response.raise_for_status()
-    except Exception as exc:
-        probe_periods = sorted(periods)
-        probe_dates = []
-        if probe_periods:
-            probe_dates.append(month_end(probe_periods[0]).isoformat())
-        probe_dates.append("2026-07-31")
-        for fund in funds:
-            code = str(fund.get("scheme_code") or "").strip()
-            if code not in {"148481", "120357"}:
+    found = []
+    for fund in funds:
+        code = str(fund.get("scheme_code") or "").strip()
+        fund_name = str(fund.get("scheme_name") or "").strip()
+        name_token = norm(fund_name)
+        tokens = {name_token, *(norm(x) for x in SCHEME_ALIASES.get(name_token, []))}
+        for period in sorted(fund.get("missing_periods") or []):
+            candidates = [
+                row for row in manifest_rows
+                if (row.get("period") or "").strip() == period
+                and norm(row.get("scheme") or "") in tokens
+                and (row.get("url") or "").strip()
+            ]
+            if not candidates:
+                print("INVESCO_MANIFEST_MISSING", code, fund_name, period)
                 continue
-            for as_of in dict.fromkeys(probe_dates):
-                try:
-                    probe = sess.get(
-                        f"https://fund-holdings-browser.vercel.app/api/amfi/{code}",
-                        params={"as_of": as_of},
-                        headers={"Accept": "application/json"},
-                        timeout=30,
-                    )
-                    data = probe.json() if probe.headers.get("content-type", "").lower().startswith("application/json") else {}
-                    meta = data.get("meta") or {}
-                    print("INVESCO_AGGREGATOR_PROBE", code, as_of, probe.status_code,
-                          meta.get("as_of"), meta.get("holding_count"), data.get("error"))
-                except Exception as probe_exc:
-                    print("INVESCO_AGGREGATOR_PROBE_FAILED", code, as_of, str(probe_exc)[:180])
-        raise exc
-    classifications = response.json()
-    if not isinstance(classifications, list):
-        raise ValueError("Invesco classification API did not return a list")
-    classes = [str(x.get("FunClassificationValue") or "").strip()
-               for x in classifications if isinstance(x, dict)]
-    classes = [x for x in classes if x and x.lower() != "select"]
-    years = sorted({p[:4] for p in periods})
-    found, seen = [], set()
-    for year in years:
-        year_periods = sorted(p for p in periods if p.startswith(year + "-"))
-        for classification in classes:
-            r = sess.get(f"{base}/api/CompleteMonthlyHoldings",
-                         params={"year": year, "classification": classification},
-                         headers=api_headers, timeout=60)
-            if r.status_code != 200:
-                continue
-            rows = r.json()
-            if not isinstance(rows, list):
-                continue
-            for row in rows:
-                if not isinstance(row, dict):
-                    continue
-                scheme = str(row.get("Name") or "").strip()
-                if not any(text_matches_fund(scheme, fund) for fund in funds):
-                    continue
-                for period in year_periods:
-                    url = str(row.get(MONTH_FIELDS[int(period[5:]) - 1]) or "").strip()
-                    if not url or "sample-file" in url.lower():
-                        continue
-                    url = urljoin(base + "/", url)
-                    if url in seen:
-                        continue
-                    seen.add(url)
-                    found.append(Disclosure(
-                        amc="invesco", period=period, url=url,
-                        filename=_filename_from_url(url), scheme=scheme,
-                        headers=download_headers,
-                    ))
-    print("AMC_CUSTOM_DISCOVERY", "invesco", "files", len(found))
+            for row in candidates:
+                source_url = (row.get("url") or "").strip()
+                filename = f"{code}_{period}.json"
+                disclosure = Disclosure(
+                    amc="invesco", period=period, url=source_url,
+                    filename=filename, scheme=fund_name,
+                    headers={"Accept": "application/json"},
+                )
+                disclosure.fetch_url = (
+                    f"https://fund-holdings-browser.vercel.app/api/amfi/{code}"
+                    f"?as_of={month_end(period).isoformat()}"
+                )
+                found.append(disclosure)
+    print("AMC_CUSTOM_DISCOVERY", "invesco", "files", len(found),
+          "funds", len(funds), "requested_months", len(periods))
     return found
+
+
+ found
 
 
 def discover_bandhan_disclosures(sess, funds, periods):
@@ -636,6 +603,15 @@ def main():
             for fund in funds
             for period in fund["missing_periods"]
         } - covered_pairs(disclosures)
+        # Bandhan's archive contains both consolidated/category files and
+        # scheme-level disclosures; always consult its official live adapter
+        # so a generic equity workbook cannot mask a missing scheme portfolio.
+        if slug == "bandhan":
+            uncovered_pairs = {
+                (fund["id"], period)
+                for fund in funds
+                for period in fund["missing_periods"]
+            }
 
         if uncovered_pairs and slug != "invesco":
             try:
@@ -685,34 +661,70 @@ def main():
             local_session = session(getattr(mod, "IMPERSONATE", None))
             local_alt = session("chrome")
             headers = dict(getattr(disclosure, "headers", None) or {})
-            if slug == "invesco":
+            fetch_url = getattr(disclosure, "fetch_url", None) or disclosure.url
+            cached_invesco = slug == "invesco" and bool(getattr(disclosure, "fetch_url", None))
+            if slug == "invesco" and not cached_invesco:
                 site = "https://invescomutualfund.com/"
                 headers.setdefault("Referer", site + "literature-and-form?tab=Complete")
                 headers.setdefault("Origin", site.rstrip("/"))
-                # Warm the current non-www Sitefinity host before file downloads.
                 for client_session in (local_session, local_alt):
                     try:
                         client_session.get(site + "literature-and-form?tab=Complete", timeout=30)
                     except Exception:
                         pass
             response = local_session.request(
-                disclosure.method, disclosure.url,
-                headers=headers, data=disclosure.data, timeout=45,
+                disclosure.method, fetch_url,
+                headers=headers, data=disclosure.data, timeout=60,
             )
-            if response.status_code == 403:
+            if response.status_code == 403 and not cached_invesco:
                 response = local_alt.request(
-                    disclosure.method, disclosure.url,
-                    headers=headers, data=disclosure.data, timeout=45,
+                    disclosure.method, fetch_url,
+                    headers=headers, data=disclosure.data, timeout=60,
                 )
             response.raise_for_status()
             body = response.content
             follow = getattr(mod, "follow", None)
-            if follow:
+            if follow and not cached_invesco:
                 body = follow(local_session, disclosure, body)
-            if len(body) < 512 or (body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower()):
-                raise ValueError(f"not a spreadsheet ({len(body)} bytes)")
+            if len(body) < 512:
+                raise ValueError(f"response too small ({len(body)} bytes)")
             save(disclosure, body)
-            parsed = parser(raw_path(disclosure), amc=slug, period=disclosure.period)
+            if cached_invesco:
+                payload = json.loads(body.decode("utf-8-sig"))
+                meta = payload.get("meta") or {}
+                expected_as_on = month_end(disclosure.period).isoformat()
+                if payload.get("error") or meta.get("as_of") != expected_as_on:
+                    raise ValueError(
+                        f"cached portfolio date mismatch: expected {expected_as_on}, "
+                        f"received {meta.get('as_of') or payload.get('error')}"
+                    )
+                scheme_meta = payload.get("scheme") or {}
+                actual_scheme = norm(scheme_meta.get("parent_name") or scheme_meta.get("name") or "")
+                if actual_scheme and actual_scheme != norm(disclosure.scheme):
+                    raise ValueError(
+                        f"cached scheme mismatch: expected {disclosure.scheme}, "
+                        f"received {scheme_meta.get('parent_name') or scheme_meta.get('name')}"
+                    )
+                parsed = []
+                for item in payload.get("holdings") or []:
+                    name = str(item.get("instrument") or "").strip()
+                    if not name:
+                        continue
+                    parsed.append(Holding(
+                        amc=slug, period=disclosure.period, as_on=meta["as_of"],
+                        scheme=disclosure.scheme, sheet="",
+                        section=str(item.get("section") or ""),
+                        name=name, isin=str(item.get("isin") or ""),
+                        industry_rating=str(item.get("industry") or item.get("rating") or ""),
+                        quantity=item.get("quantity"),
+                        market_value_lakh=item.get("market_value"),
+                        pct_nav=item.get("pct_nav"), ytm=item.get("ytm"),
+                        source=disclosure.filename,
+                    ))
+            else:
+                if body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower():
+                    raise ValueError(f"not a spreadsheet ({len(body)} bytes)")
+                parsed = parser(raw_path(disclosure), amc=slug, period=disclosure.period)
             for holding in parsed:
                 holding.as_on = holding.as_on or month_end(disclosure.period).isoformat()
             return disclosure, body, parsed
