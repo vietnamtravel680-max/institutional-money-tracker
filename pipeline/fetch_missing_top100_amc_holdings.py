@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import time
 from collections import defaultdict
@@ -189,33 +190,53 @@ def main():
         by_period = defaultdict(list)
         manifest_rows = []
         parser = getattr(mod, "parse", parse_file)
+
+        def fetch_and_parse(disclosure):
+            local_session = session(getattr(mod, "IMPERSONATE", None))
+            local_alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
+            response = local_session.request(
+                disclosure.method, disclosure.url,
+                headers=disclosure.headers, data=disclosure.data, timeout=45,
+            )
+            if response.status_code == 403 and local_alt is not None:
+                response = local_alt.request(
+                    disclosure.method, disclosure.url,
+                    headers=disclosure.headers, data=disclosure.data, timeout=45,
+                )
+            response.raise_for_status()
+            body = response.content
+            if len(body) < 512 or (body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower()):
+                raise ValueError(f"not a spreadsheet ({len(body)} bytes)")
+            save(disclosure, body)
+            parsed = parser(raw_path(disclosure), amc=slug, period=disclosure.period)
+            for holding in parsed:
+                holding.as_on = holding.as_on or month_end(disclosure.period).isoformat()
+            return disclosure, body, parsed
+
         downloaded = 0
         failed = 0
-        for idx, disclosure in enumerate(selected, 1):
-            try:
-                body = download(sess, disclosure, alt)
-                save(disclosure, body)
-                path = raw_path(disclosure)
-                parsed = parser(path, amc=slug, period=disclosure.period)
-                for holding in parsed:
-                    holding.as_on = holding.as_on or month_end(disclosure.period).isoformat()
-                by_period[disclosure.period].extend(parsed)
-                downloaded += 1
-                manifest_rows.append({
-                    "period": disclosure.period,
-                    "filename": getattr(disclosure, "filename", "") or os.path.basename(disclosure.url.split("?", 1)[0]),
-                    "url": disclosure.url,
-                    "scheme": getattr(disclosure, "scheme", "") or "",
-                    "sha256": hashlib.sha256(body).hexdigest(),
-                    "size": len(body),
-                    "fetched": time.strftime("%Y-%m-%d"),
-                })
-                if idx % 20 == 0:
-                    print("AMC_PROGRESS", slug, idx, "/", len(selected), "downloaded", downloaded)
-            except Exception as exc:
-                failed += 1
-                print("AMC_FILE_FAILED", slug, disclosure.period, getattr(disclosure, "filename", ""), str(exc)[:220])
-            time.sleep(0.12)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = {pool.submit(fetch_and_parse, d): d for d in selected}
+            for idx, future in enumerate(as_completed(futures), 1):
+                disclosure = futures[future]
+                try:
+                    disclosure, body, parsed = future.result()
+                    by_period[disclosure.period].extend(parsed)
+                    downloaded += 1
+                    manifest_rows.append({
+                        "period": disclosure.period,
+                        "filename": getattr(disclosure, "filename", "") or os.path.basename(disclosure.url.split("?", 1)[0]),
+                        "url": disclosure.url,
+                        "scheme": getattr(disclosure, "scheme", "") or "",
+                        "sha256": hashlib.sha256(body).hexdigest(),
+                        "size": len(body),
+                        "fetched": time.strftime("%Y-%m-%d"),
+                    })
+                except Exception as exc:
+                    failed += 1
+                    print("AMC_FILE_FAILED", slug, disclosure.period, getattr(disclosure, "filename", ""), str(exc)[:220])
+                if idx % 10 == 0 or idx == len(selected):
+                    print("AMC_PROGRESS", slug, idx, "/", len(selected), "downloaded", downloaded, "failed", failed)
 
         outdir = os.path.join("portfolio", "holdings", slug)
         os.makedirs(outdir, exist_ok=True)
