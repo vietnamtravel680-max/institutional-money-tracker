@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v18"
+PARSER = "amc-official-adapter-gap-backfill-v19"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -186,7 +186,8 @@ def discover_invesco_disclosures(sess, funds, periods):
                 amc="invesco", period=period, url=url,
                 filename=f"invesco_factsheet_{period}.txt", scheme="",
                 headers={"User-Agent": headers["User-Agent"],
-                         "Accept": "text/plain,*/*"},
+                         "Accept": "text/plain,*/*",
+                         "X-Engine": "direct"},
             )
             # Jina Reader converts the publicly indexed official PDF into
             # machine-readable Markdown when Invesco's CDN blocks CI downloads.
@@ -1297,9 +1298,16 @@ def main():
                     getattr(disclosure, "download_url", disclosure.url)
                     if invesco_text else disclosure.url
                 )
-                response = local_session.get(request_url, headers=headers, timeout=90)
-                if response.status_code == 403:
-                    response = sess.get(request_url, headers=headers, timeout=90)
+                timeout = 45 if invesco_text else 60
+                response = local_session.get(request_url, headers=headers, timeout=timeout)
+                if response.status_code == 403 and invesco_text:
+                    # Retry Jina's browser renderer once if its direct fetch is blocked.
+                    browser_headers = {**headers, "X-Engine": "cf-browser-rendering"}
+                    response = local_session.get(
+                        request_url, headers=browser_headers, timeout=timeout
+                    )
+                elif response.status_code == 403:
+                    response = sess.get(disclosure.url, headers=headers, timeout=timeout)
                 response.raise_for_status()
                 body = response.content
                 if canara_pdf or invesco_pdf:
