@@ -118,37 +118,49 @@ def _filename_from_url(url):
 
 
 def discover_invesco_disclosures(sess, funds, periods):
-    """Use Invesco's official Sitefinity monthly-holdings API and file URLs."""
-    base = "https://invescomutualfund.com"
-    page_ref = f"{base}/literature-and-form?tab=Complete"
+    """Use the official Sitefinity API, trying both canonical hosts."""
+    bases = ["https://www.invescomutualfund.com", "https://invescomutualfund.com"]
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         ),
         "Accept": "application/json, text/plain, */*",
-        "Referer": page_ref,
+        "Referer": "https://www.invescomutualfund.com/literature-and-form?tab=Complete",
     }
 
     def get_json(url):
-        req = Request(url, headers=headers, method="GET")
-        with urlopen(req, timeout=120) as response:
+        request = Request(url, headers=headers, method="GET")
+        with urlopen(request, timeout=25) as response:
             return json.loads(response.read().decode("utf-8", "ignore"))
+
+    base = None
+    classifications = None
+    errors = []
+    for candidate in bases:
+        for suffix in (
+            "/api/ClassificationCompleteMonthlyHoldings",
+            "/api/ClassificationCompleteMonthlyHoldings?page=Holding",
+        ):
+            try:
+                result = get_json(candidate + suffix)
+                if isinstance(result, list) and result:
+                    base, classifications = candidate, result
+                    break
+            except Exception as exc:
+                errors.append(str(exc)[:120])
+        if base:
+            break
+    if not base:
+        print("AMC_SOURCE_BLOCKED", "invesco", "classification API",
+              "; ".join(errors[:3]))
+        return []
 
     month_fields = {
         1: "JanUrl", 2: "FebUrl", 3: "MarUrl", 4: "AprUrl",
         5: "MayUrl", 6: "JunUrl", 7: "JulUrl", 8: "AugUrl",
         9: "SepUrl", 10: "OctUrl", 11: "NovUrl", 12: "DecUrl",
     }
-    try:
-        classifications = get_json(f"{base}/api/ClassificationCompleteMonthlyHoldings?page=Holding")
-    except Exception as exc:
-        print("AMC_CUSTOM_DISCOVERY_FAILED", "invesco", "classification API", str(exc)[:240])
-        return []
-    if not isinstance(classifications, list):
-        print("AMC_CUSTOM_DISCOVERY_FAILED", "invesco", "classification response was not a list")
-        return []
-
     target_by_year = defaultdict(list)
     for fund in funds:
         name = str(fund.get("scheme_name") or "").strip()
@@ -162,13 +174,13 @@ def discover_invesco_disclosures(sess, funds, periods):
     for year, targets in sorted(target_by_year.items()):
         for category in classifications:
             slug = str(category.get("FunClassificationValue") or "").strip()
-            if not slug:
+            if not slug or slug.lower() == "select":
                 continue
             query = urlencode({"year": year, "classification": slug})
             try:
                 rows = get_json(f"{base}/api/CompleteMonthlyHoldings?{query}")
             except Exception as exc:
-                print("INVESCO_CLASSIFICATION_FAILED", year, slug, str(exc)[:180])
+                print("INVESCO_CLASSIFICATION_FAILED", year, slug, str(exc)[:160])
                 continue
             if not isinstance(rows, list):
                 continue
@@ -177,34 +189,50 @@ def discover_invesco_disclosures(sess, funds, periods):
                     continue
                 actual_name = str(row.get("Name") or "").strip()
                 actual_token = norm(actual_name)
-                if not actual_token:
-                    continue
                 for fund, period, tokens in targets:
-                    if actual_token not in tokens:
+                    if not actual_token or actual_token not in tokens:
                         continue
-                    try:
-                        month_num = int(period[5:7])
-                    except ValueError:
-                        continue
-                    raw_url = str(row.get(month_fields.get(month_num, "")) or "").strip()
-                    if not raw_url:
+                    raw_url = str(row.get(month_fields.get(int(period[5:7]), "")) or "").strip()
+                    if not raw_url or "sample-file" in raw_url.lower():
                         continue
                     url = urljoin(base + "/", raw_url)
                     key = (period, url)
                     if key in seen:
                         continue
                     seen.add(key)
-                    found.append(Disclosure(
+                    disclosure = Disclosure(
                         amc="invesco", period=period, url=url,
                         filename=_filename_from_url(url), scheme=actual_name,
                         headers={
                             "User-Agent": headers["User-Agent"],
                             "Accept": "*/*",
-                            "Referer": page_ref,
+                            "Referer": headers["Referer"],
                         },
-                    ))
+                    )
+                    disclosure.fund_id = fund["id"]
+                    found.append(disclosure)
+
+    blocked_funds = set()
+    for fund in funds:
+        sample = next((d for d in found if d.fund_id == fund["id"]), None)
+        if sample is None:
+            blocked_funds.add(fund["id"])
+            print("INVESCO_NO_SOURCE_FILES", fund.get("scheme_name"))
+            continue
+        try:
+            request = Request(sample.url, headers=sample.headers, method="GET")
+            with urlopen(request, timeout=25) as response:
+                body = response.read()
+            valid_xls = body[:2] == b"PK" or body[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+            if len(body) < 512 or not valid_xls:
+                raise ValueError("AMC URL did not return an Excel workbook")
+            sample.cached_body = body
+        except Exception as exc:
+            blocked_funds.add(fund["id"])
+            print("AMC_SOURCE_BLOCKED", "invesco", fund.get("scheme_name"), str(exc)[:180])
+    found = [d for d in found if d.fund_id not in blocked_funds]
     print("AMC_CUSTOM_DISCOVERY", "invesco", "files", len(found),
-          "funds", len(funds), "requested_months", len(periods))
+          "blocked_funds", len(blocked_funds), "requested_months", len(periods))
     return found
 
 
@@ -288,14 +316,13 @@ def discover_boi_disclosures(sess, periods):
     }
     download_headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Referer": referer}
     try:
-        request = Request(api, data=json.dumps(payload).encode("utf-8"),
-                          headers=headers, method="POST")
-        with urlopen(request, timeout=120) as response:
-            outer = json.loads(response.read().decode("utf-8", "ignore"))
+        response = sess.post(api, data=json.dumps(payload), headers=headers, timeout=60)
+        response.raise_for_status()
+        outer = response.json()
         inner = json.loads(outer.get("d") or "{}") if isinstance(outer, dict) else {}
         docs = inner.get("Documents") if isinstance(inner, dict) else []
     except Exception as exc:
-        print("AMC_CUSTOM_DISCOVERY_FAILED", "boi", str(exc)[:240])
+        print("AMC_CUSTOM_DISCOVERY_FAILED", "boi", str(exc)[:220])
         return []
     found = []
     for row in docs if isinstance(docs, list) else []:
@@ -305,21 +332,18 @@ def discover_boi_disclosures(sess, periods):
         if not url:
             continue
         url = urljoin(base + "/", url)
-        bare = url.split("?", 1)[0]
-        label = str(row.get("DocName") or "") + " " + bare.rsplit("/", 1)[-1]
+        label = str(row.get("DocName") or "") + " " + url.rsplit("/", 1)[-1]
         as_on = parse_date(label)
         period = as_on.strftime("%Y-%m") if as_on else (
             period_from_text(row.get("DocName") or "") or
-            period_from_text(bare.rsplit("/", 1)[-1])
+            period_from_text(url.rsplit("/", 1)[-1])
         )
-        if (as_on and as_on.day < 28) or "fortnight" in label.lower():
-            continue
-        if period not in periods or not re.search(r"\.(xlsx?|xlsm)(?:\?|$)", bare, re.I):
+        if period not in periods or (as_on and as_on.day < 28) or "fortnight" in label.lower():
             continue
         found.append(Disclosure(
             amc="boi", period=period, url=url,
-            filename=_filename_from_url(url), scheme=str(row.get("DocName") or ""),
-            headers=download_headers,
+            filename=_filename_from_url(url) or f"boi_{period}.xlsx",
+            scheme=str(row.get("DocName") or ""), headers=download_headers,
         ))
     print("AMC_CUSTOM_DISCOVERY", "boi", "files", len(found),
           "requested_months", len(periods))
@@ -419,9 +443,79 @@ def discover_canararobeco_disclosures(sess, periods):
             if empty_streak >= 2:
                 break
             page += 1
+    if "2024-01" in periods:
+        found.append(Disclosure(
+            amc="canararobeco", period="2024-01",
+            url=("https://digitaldocs.canararobeco.com/digital-factsheet/"
+                 "2024/january/Scheme/Factsheet.pdf"),
+            filename="canara_emerging_equities_2024-01.pdf",
+            scheme="Canara Robeco Emerging Equities Fund",
+            headers={"User-Agent": headers["User-Agent"], "Accept": "application/pdf"},
+        ))
     print("AMC_CUSTOM_DISCOVERY", "canararobeco", "files", len(found),
           "requested_months", len(periods))
     return found
+
+
+def parse_canara_factsheet_pdf(body, period, scheme, filename):
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    reader = PdfReader(BytesIO(body))
+    page_text = ""
+    for page in reader.pages:
+        text = page.extract_text() or ""
+        if "Name of the Instruments" in text and "Canara Robeco Emerging Equities" in text:
+            page_text = text
+            break
+    if not page_text:
+        raise ValueError("Canara January 2024 factsheet portfolio page not found")
+
+    lines = [line.strip() for line in page_text.splitlines() if line.strip()]
+    header = next((i for i, line in enumerate(lines)
+                   if "Name of the Instruments" in line), None)
+    if header is None:
+        raise ValueError("Canara factsheet holdings table header not found")
+
+    holdings = []
+    pending_name = None
+    for line in lines[header + 1:]:
+        if "grand total" in line.lower():
+            break
+        if line.lower() in {"portfolio", "% to nav", "name of the instruments"}:
+            continue
+        match = re.match(r"^(.+?)\s+(-?\d+(?:\.\d+)?)\s*%?$", line)
+        if match:
+            name = match.group(1).strip()
+            weight = float(match.group(2))
+            if name:
+                holdings.append(Holding(
+                    amc="canararobeco", period=period,
+                    as_on=month_end(period).isoformat(), scheme=scheme,
+                    sheet="EMERGING", name=name, isin="",
+                    quantity=None, market_value_lakh=None, pct_nav=weight,
+                    source=filename,
+                ))
+            pending_name = None
+            continue
+        numeric = re.fullmatch(r"-?\d+(?:\.\d+)?\s*%?", line)
+        if numeric and pending_name:
+            weight = float(line.replace("%", "").strip())
+            holdings.append(Holding(
+                amc="canararobeco", period=period,
+                as_on=month_end(period).isoformat(), scheme=scheme,
+                sheet="EMERGING", name=pending_name, isin="",
+                quantity=None, market_value_lakh=None, pct_nav=weight,
+                source=filename,
+            ))
+            pending_name = None
+        else:
+            pending_name = line
+    if not holdings:
+        raise ValueError("Canara factsheet PDF yielded no portfolio rows")
+    print("CANARA_FACTSHEET_ROWS", period, len(holdings),
+          [h.name for h in holdings[:8]])
+    return holdings
 
 
 def discover_kotak_disclosures(sess, funds, periods):
@@ -664,7 +758,7 @@ def main():
             custom_disclosures = None
         disclosures = list(custom_disclosures or [])
         manifest_path = os.path.join(upstream_dir, "portfolio", "manifest", slug + ".csv")
-        if custom_disclosures is None or not disclosures:
+        if (custom_disclosures is None or not disclosures) and slug != "invesco":
             if os.path.exists(manifest_path):
                 with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
                     for row in csv.DictReader(fh):
@@ -769,26 +863,30 @@ def main():
 
         def fetch_and_parse(disclosure):
             headers = dict(getattr(disclosure, "headers", None) or {})
-            if slug in {"invesco", "boi"}:
-                request = Request(
-                    disclosure.url,
-                    data=disclosure.data,
-                    headers=headers,
-                    method=disclosure.method,
-                )
-                with urlopen(request, timeout=120) as response:
+            canara_pdf = slug == "canararobeco" and disclosure.filename.lower().endswith(".pdf")
+            cached_body = getattr(disclosure, "cached_body", None)
+            if slug == "invesco":
+                if cached_body is not None:
+                    body = cached_body
+                else:
+                    request = Request(disclosure.url, headers=headers, method=disclosure.method)
+                    with urlopen(request, timeout=45) as response:
+                        body = response.read()
+            elif canara_pdf:
+                request = Request(disclosure.url, headers=headers, method="GET")
+                with urlopen(request, timeout=60) as response:
                     body = response.read()
             else:
                 local_session = session(getattr(mod, "IMPERSONATE", None))
                 local_alt = session("chrome")
                 response = local_session.request(
                     disclosure.method, disclosure.url,
-                    headers=headers, data=disclosure.data, timeout=90,
+                    headers=headers, data=disclosure.data, timeout=60,
                 )
                 if response.status_code == 403:
                     response = local_alt.request(
                         disclosure.method, disclosure.url,
-                        headers=headers, data=disclosure.data, timeout=90,
+                        headers=headers, data=disclosure.data, timeout=60,
                     )
                 response.raise_for_status()
                 body = response.content
@@ -797,12 +895,20 @@ def main():
                     body = follow(local_session, disclosure, body)
             if len(body) < 512:
                 raise ValueError(f"response too small ({len(body)} bytes)")
-            if body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower():
-                raise ValueError(f"not a spreadsheet ({len(body)} bytes)")
             save(disclosure, body)
-            parsed = parser(raw_path(disclosure), amc=slug, period=disclosure.period)
+            if canara_pdf:
+                parsed = parse_canara_factsheet_pdf(
+                    body, disclosure.period, disclosure.scheme, disclosure.filename
+                )
+            else:
+                if body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower():
+                    raise ValueError(f"not a spreadsheet ({len(body)} bytes)")
+                parsed = parser(raw_path(disclosure), amc=slug, period=disclosure.period)
             for holding in parsed:
                 holding.as_on = holding.as_on or month_end(disclosure.period).isoformat()
+            if slug == "bandhan":
+                print("AMC_PARSED_SCHEMES", disclosure.period,
+                      sorted({(h.scheme or "").strip() for h in parsed if (h.scheme or "").strip()}))
             return disclosure, body, parsed
 
         downloaded = 0

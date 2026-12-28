@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: all-amc-holdings-import
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   backfill:

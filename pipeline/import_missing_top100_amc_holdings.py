@@ -85,6 +85,16 @@ def missing_pairs(client):
     return out
 
 
+def security_key(value):
+    key = norm(value)
+    for suffix in ("companylimited", "companyltd", "coltd", "limited", "ltd",
+                   "corporation", "corp", "company", "co"):
+        if key.endswith(suffix):
+            key = key[:-len(suffix)]
+            break
+    return key
+
+
 def main():
     client = create_client(
         os.environ["SUPABASE_URL"],
@@ -162,6 +172,33 @@ def main():
 
     inserted_rows = 0
     inserted_pairs = 0
+    security_lookup = None
+
+    def load_security_lookup():
+        lookup = defaultdict(set)
+        offset = 0
+        while True:
+            page = (
+                client.table("securities")
+                .select("isin,security_name,issuer_name")
+                .eq("instrument_type", "EQUITY")
+                .range(offset, offset + 999)
+                .execute().data or []
+            )
+            if not page:
+                break
+            for security in page:
+                isin = str(security.get("isin") or "").strip().upper()
+                if not isin:
+                    continue
+                for label in (security.get("security_name"), security.get("issuer_name")):
+                    key = security_key(label or "")
+                    if key:
+                        lookup[key].add(isin)
+            if len(page) < 1000:
+                break
+            offset += 1000
+        return lookup
     unmatched = []
     no_source = []
     for slug, funds in sorted(target_by_slug.items()):
@@ -231,13 +268,22 @@ def main():
                     if not url:
                         matches = urls_by_period.get((slug, period), [])
                         url = matches[0] if len(matches) == 1 else None
+                    name = (row.get("name") or "").strip()
+                    isin = (row.get("isin") or "").strip().upper() or None
+                    if not isin and source.lower().endswith(".pdf"):
+                        if security_lookup is None:
+                            security_lookup = load_security_lookup()
+                        matches = security_lookup.get(security_key(name), set())
+                        if len(matches) != 1:
+                            continue
+                        isin = next(iter(matches))
                     quantity = row.get("quantity")
                     market_value = row.get("market_value_lakh")
                     weight = row.get("pct_nav")
                     out.append({
                         "fund_id": fund["id"],
                         "report_month": report_month,
-                        "isin": (row.get("isin") or "").strip().upper() or None,
+                        "isin": isin,
                         "security_name_raw": (row.get("name") or "").strip(),
                         "quantity": float(quantity) if quantity not in (None, "") else None,
                         "market_value_inr": float(market_value) * 100000 if market_value not in (None, "") else None,
