@@ -129,7 +129,7 @@
       svg.append(svgEl("text",{x:L-8,y:y+4,"text-anchor":"end",class:"axis-text"},options.valueFormat?options.valueFormat(val):tickNum(val)));
     }
     if(min<0&&max>0)svg.append(svgEl("line",{x1:L,x2:W-R,y1:yAt(0),y2:yAt(0),class:"chart-zero"}));
-    const marks=axisMarks(labels);
+    const marks=axisMarks(labels,options.axisMode);
     for(const i of marks)svg.append(svgEl("text",{x:xAt(i),y:H-12,"text-anchor":i===0?"start":i===labels.length-1?"end":"middle",class:"axis-text"},axisTickLabel(labels[i],options.axisMode)));
     series.forEach(s=>{
       let d="", segment=false;
