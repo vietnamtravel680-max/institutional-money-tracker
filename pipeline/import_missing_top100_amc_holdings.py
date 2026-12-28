@@ -13,6 +13,31 @@ from portfolio.amcs import registry
 BATCH = 500
 PARSER = "amc-official-adapter-gap-backfill-v1"
 
+SCHEME_ALIASES = {
+    "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
+    "axisfocusedfund": ["Axis Focused 25 Fund"],
+    "axislargemidcapfund": ["Axis Growth Opportunities Fund"],
+    "axislargecapfund": ["Axis Bluechip Fund"],
+    "bandhanlargemidcapfund": ["Bandhan Core Equity Fund", "IDFC Core Equity Fund"],
+    "canararobecolargemidcapfund": ["Canara Robeco Emerging Equities", "Canara Robeco Emerging Equities Fund"],
+    "canararobecolargecapfund": ["Canara Robeco Bluechip Equity Fund"],
+    "hdfcfocusedfund": ["HDFC Focused 30 Fund"],
+    "hdfcmidcapfund": ["HDFC Mid-Cap Opportunities Fund"],
+    "hdfcvaluefund": ["HDFC Capital Builder Value Fund"],
+    "iciciprudentialfocusedfund": ["ICICI Prudential Focused Equity Fund"],
+    "invescoindiafocusedfund": ["Invesco India Focused 20 Equity Fund"],
+    "invescoindialargemidcapfund": ["Invesco India Growth Opportunities Fund", "Invesco India Largecap & Midcap Fund"],
+    "kotakfocusedfund": ["Kotak Focused Equity Fund"],
+    "kotaklargemidcapfund": ["Kotak Equity Opportunities Fund"],
+    "kotakmidcapfund": ["Kotak Emerging Equity Fund"],
+    "miraeassetlargemidcapfund": ["Mirae Asset Emerging Bluechip Fund"],
+    "motilaloswalflexicapfund": ["Motilal Oswal Multicap 35 Fund"],
+    "nipponindiagrowthmidcapfund": ["Nippon India Growth Fund", "Reliance Growth Fund"],
+    "nipponindiamulticapfund": ["Reliance Multi Cap Fund"],
+    "pgimindiamidcapfund": ["PGIM India Midcap Opportunities Fund"],
+    "sbifocusedfund": ["SBI Focused Equity Fund", "SBI Emerging Business Fund", "SBI Emerging Businesses Fund"],
+}
+
 
 def norm(value):
     value = (value or "").lower()
@@ -124,17 +149,19 @@ def main():
         available_keys = {key[2] for key in by_key if key[0] == slug}
         for fund in funds:
             fund_name = norm(fund["scheme_name"])
+            name_tokens = {fund_name}
+            name_tokens.update(norm(alias) for alias in SCHEME_ALIASES.get(fund_name, []))
             exact_keys = [
                 key for key in available_keys
-                if key == fund_name or (len(key) >= len(fund_name) and fund_name in key)
+                if any(key == token or (len(key) >= len(token) and token in key) for token in name_tokens)
             ]
             best_score = 1.0 if exact_keys else 0.0
             best_keys = exact_keys
             if not best_keys:
                 fuzzy = sorted(
-                    ((SequenceMatcher(None, fund_name, key).ratio(), key) for key in available_keys),
-                    reverse=True,
-                )
+                    (max(SequenceMatcher(None, token, key).ratio() for token in name_tokens), key)
+                    for key in available_keys
+                , reverse=True)
                 if fuzzy and fuzzy[0][0] >= 0.97 and (
                     len(fuzzy) == 1 or fuzzy[0][0] - fuzzy[1][0] >= 0.04
                 ):

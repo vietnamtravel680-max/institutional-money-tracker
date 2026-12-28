@@ -18,6 +18,31 @@ from portfolio.__main__ import dedupe, raw_path, download, save
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
 PARSER = "amc-official-adapter-gap-backfill-v1"
 
+SCHEME_ALIASES = {
+    "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
+    "axisfocusedfund": ["Axis Focused 25 Fund"],
+    "axislargemidcapfund": ["Axis Growth Opportunities Fund"],
+    "axislargecapfund": ["Axis Bluechip Fund"],
+    "bandhanlargemidcapfund": ["Bandhan Core Equity Fund", "IDFC Core Equity Fund"],
+    "canararobecolargemidcapfund": ["Canara Robeco Emerging Equities", "Canara Robeco Emerging Equities Fund"],
+    "canararobecolargecapfund": ["Canara Robeco Bluechip Equity Fund"],
+    "hdfcfocusedfund": ["HDFC Focused 30 Fund"],
+    "hdfcmidcapfund": ["HDFC Mid-Cap Opportunities Fund"],
+    "hdfcvaluefund": ["HDFC Capital Builder Value Fund"],
+    "iciciprudentialfocusedfund": ["ICICI Prudential Focused Equity Fund"],
+    "invescoindiafocusedfund": ["Invesco India Focused 20 Equity Fund"],
+    "invescoindialargemidcapfund": ["Invesco India Growth Opportunities Fund", "Invesco India Largecap & Midcap Fund"],
+    "kotakfocusedfund": ["Kotak Focused Equity Fund"],
+    "kotaklargemidcapfund": ["Kotak Equity Opportunities Fund"],
+    "kotakmidcapfund": ["Kotak Emerging Equity Fund"],
+    "miraeassetlargemidcapfund": ["Mirae Asset Emerging Bluechip Fund"],
+    "motilaloswalflexicapfund": ["Motilal Oswal Multicap 35 Fund"],
+    "nipponindiagrowthmidcapfund": ["Nippon India Growth Fund", "Reliance Growth Fund"],
+    "nipponindiamulticapfund": ["Reliance Multi Cap Fund"],
+    "pgimindiamidcapfund": ["PGIM India Midcap Opportunities Fund"],
+    "sbifocusedfund": ["SBI Focused Equity Fund", "SBI Emerging Business Fund", "SBI Emerging Businesses Fund"],
+}
+
 
 def norm(value):
     value = (value or "").lower()
@@ -95,6 +120,8 @@ def main():
     for slug, funds in sorted(grouped.items()):
         mod = mods[slug]
         tokens = {norm(f["scheme_name"]) for f in funds}
+        for fund in funds:
+            tokens.update(norm(alias) for alias in SCHEME_ALIASES.get(norm(fund["scheme_name"]), []))
         needed_periods = {p for f in funds for p in f["missing_periods"]}
         sess = session(getattr(mod, "IMPERSONATE", None))
         alt = session("chrome") if not getattr(mod, "IMPERSONATE", None) else None
