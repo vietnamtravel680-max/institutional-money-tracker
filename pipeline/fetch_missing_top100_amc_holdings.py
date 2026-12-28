@@ -205,6 +205,9 @@ def main():
                 )
             response.raise_for_status()
             body = response.content
+            follow = getattr(mod, "follow", None)
+            if follow:
+                body = follow(local_session, disclosure, body)
             if len(body) < 512 or (body.lstrip()[:1] == b"<" and b"<html" in body[:2048].lower()):
                 raise ValueError(f"not a spreadsheet ({len(body)} bytes)")
             save(disclosure, body)
