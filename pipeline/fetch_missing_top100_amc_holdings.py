@@ -22,7 +22,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v1"
+PARSER = "amc-official-adapter-gap-backfill-v2"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -340,10 +340,13 @@ def discover_boi_disclosures(sess, periods):
         )
         if period not in periods or (as_on and as_on.day < 28) or "fortnight" in label.lower():
             continue
+        filename = _filename_from_url(url)
+        if not re.search(r"\.(xlsx?|xlsm)$", filename, re.I):
+            filename = f"boi_{period}.xlsx"
         found.append(Disclosure(
             amc="boi", period=period, url=url,
-            filename=_filename_from_url(url) or f"boi_{period}.xlsx",
-            scheme=str(row.get("DocName") or ""), headers=download_headers,
+            filename=filename, scheme=str(row.get("DocName") or ""),
+            headers=download_headers,
         ))
     print("AMC_CUSTOM_DISCOVERY", "boi", "files", len(found),
           "requested_months", len(periods))
@@ -465,7 +468,7 @@ def parse_canara_factsheet_pdf(body, period, scheme, filename):
     page_text = ""
     for page in reader.pages:
         text = page.extract_text() or ""
-        if "Name of the Instruments" in text and "Canara Robeco Emerging Equities" in text:
+        if "name of the instruments" in text.lower() and "canara robeco emerging equities" in text.lower():
             page_text = text
             break
     if not page_text:
@@ -473,7 +476,7 @@ def parse_canara_factsheet_pdf(body, period, scheme, filename):
 
     lines = [line.strip() for line in page_text.splitlines() if line.strip()]
     header = next((i for i, line in enumerate(lines)
-                   if "Name of the Instruments" in line), None)
+                   if "name of the instruments" in line.lower()), None)
     if header is None:
         raise ValueError("Canara factsheet holdings table header not found")
 
