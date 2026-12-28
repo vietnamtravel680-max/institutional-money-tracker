@@ -12,7 +12,7 @@ from supabase import create_client
 from portfolio.amcs import registry
 
 BATCH = 500
-PARSER = "amc-official-adapter-gap-backfill-v6"
+PARSER = "amc-official-adapter-gap-backfill-v7"
 # [historical-backfill] rerun remaining AMC gaps using locked dependencies and month-specific scheme matching
 
 SCHEME_ALIASES = {
@@ -87,7 +87,8 @@ def missing_pairs(client):
 
 def security_key(value):
     key = norm(value)
-    for suffix in ("companylimited", "companyltd", "coltd", "limited", "ltd",
+    for suffix in ("corporationlimited", "companylimited", "companyltd",
+                   "corpltd", "coltd", "limited", "ltd",
                    "corporation", "corp", "company", "co"):
         if key.endswith(suffix):
             key = key[:-len(suffix)]

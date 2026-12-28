@@ -23,7 +23,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v6"
+PARSER = "amc-official-adapter-gap-backfill-v7"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -529,8 +529,7 @@ def discover_canararobeco_disclosures(sess, periods):
     if "2024-01" in periods:
         found.append(Disclosure(
             amc="canararobeco", period="2024-01",
-            url=("https://www.canararobeco.com/wp-content/uploads/2025/02/final-factsheet-jan-24.pdf"
-                 "2024/january/Scheme/Factsheet.pdf"),
+            url="https://www.canararobeco.com/wp-content/uploads/2025/02/final-factsheet-jan-24.pdf",
             filename="canara_emerging_equities_2024-01.pdf",
             scheme="Canara Robeco Emerging Equities Fund",
             headers={"User-Agent": headers["User-Agent"], "Accept": "application/pdf"},
