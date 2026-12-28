@@ -159,9 +159,6 @@ def _filename_from_url(url):
     return found
 
 
- found
-
-
 def discover_bandhan_disclosures(sess, funds, periods):
     base = "https://cmsnew.bandhanmutual.com"
     api = f"{base}/wp-json/finance-api/v1/posts/monthly-portfolios"
