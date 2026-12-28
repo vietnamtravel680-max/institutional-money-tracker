@@ -24,7 +24,7 @@ from portfolio.parse import FIELDS, Holding, parse_file
 from portfolio.__main__ import dedupe, raw_path, download, save
 
 MANIFEST_FIELDS = ["period", "filename", "url", "scheme", "sha256", "size", "fetched"]
-PARSER = "amc-official-adapter-gap-backfill-v14"
+PARSER = "amc-official-adapter-gap-backfill-v15"
 
 SCHEME_ALIASES = {
     "360onefocusedfund": ["360 ONE Focused Equity Fund", "IIFL Focused Equity Fund"],
@@ -182,11 +182,16 @@ def discover_invesco_disclosures(sess, funds, periods):
             filename = _filename_from_url(url)
             if not filename.lower().endswith(".pdf"):
                 filename = f"invesco_factsheet_{period}.pdf"
-            found_by_period[period] = Disclosure(
+            disclosure = Disclosure(
                 amc="invesco", period=period, url=url,
-                filename=filename, scheme="",
-                headers={**headers, "Accept": "application/pdf,*/*"},
+                filename=f"invesco_factsheet_{period}.txt", scheme="",
+                headers={"User-Agent": headers["User-Agent"],
+                         "Accept": "text/plain,*/*"},
             )
+            # Jina Reader converts the publicly indexed official PDF into
+            # machine-readable Markdown when Invesco's CDN blocks CI downloads.
+            disclosure.download_url = "https://r.jina.ai/" + url
+            found_by_period[period] = disclosure
 
         print("INVESCO_FACTSHEET_INDEX", page_url,
               "matched_months", len(found_by_period))
@@ -629,6 +634,130 @@ def parse_canara_factsheet_pdf(body, period, scheme, filename):
     print("CANARA_FACTSHEET_ROWS", period, len(holdings),
           [h.name for h in holdings[:12]])
     return holdings
+
+
+def parse_invesco_factsheet_text(body, period, funds, filename):
+    """Parse Jina Reader's Markdown extraction of Invesco's official factsheet PDF."""
+    text = body.decode("utf-8", "ignore")
+    lines = [re.sub(r"\s+", " ", x).strip() for x in text.splitlines()]
+    out = []
+
+    def add_holding(rows, seen, scheme, name, weight, aum_crore):
+        name = re.sub(r"^\d+\s+", "", str(name or "")).strip(" |")
+        key = norm(name)
+        if not name or not key or key in seen or weight is None or not (0 < weight <= 100):
+            return
+        if key.startswith((
+            "equityandequityrelatedinstruments", "cashandcashequivalent",
+            "preference shares", "mutualfundunits", "total",
+        )):
+            return
+        seen.add(key)
+        market_value_lakh = (aum_crore * weight) if aum_crore is not None else None
+        rows.append(Holding(
+            amc="invesco", period=period,
+            as_on=month_end(period).isoformat(), scheme=scheme,
+            sheet="FACTSHEET_PORTFOLIO", name=name, isin="",
+            quantity=None, market_value_lakh=market_value_lakh,
+            pct_nav=weight, source=filename,
+        ))
+
+    for fund in funds:
+        if period not in (fund.get("missing_periods") or []):
+            continue
+        scheme = str(fund.get("scheme_name") or "").strip()
+        token = norm(scheme)
+        tokens = {token, *(norm(x) for x in SCHEME_ALIASES.get(token, []))}
+        headings = [
+            i for i, line in enumerate(lines)
+            if "invesco" in line.lower()
+            and any(t and t in norm(line) for t in tokens)
+            and (line.lstrip().startswith("#") or len(line) < 140)
+        ]
+        matched_rows = []
+        seen_names = set()
+        for heading_idx in headings:
+            next_scheme = next((
+                j for j in range(heading_idx + 1, len(lines))
+                if lines[j].lstrip().startswith("#")
+                and "invesco" in lines[j].lower()
+                and "fund" in lines[j].lower()
+            ), len(lines))
+            portfolio_idx = next((
+                j for j in range(heading_idx, min(next_scheme, heading_idx + 450))
+                if re.search(r"(?i)\bportfolio\b", lines[j])
+                and not re.search(r"(?i)turnover", lines[j])
+            ), None)
+            if portfolio_idx is None:
+                continue
+            section_end = next((
+                j for j in range(portfolio_idx + 1, next_scheme)
+                if re.search(
+                    r"(?i)\b(industry classification|idcw distribution|"
+                    r"portfolio turnover ratio|scheme riskometer|benchmark riskometer)\b",
+                    lines[j],
+                )
+            ), next_scheme)
+            section = lines[portfolio_idx + 1:section_end]
+            aum_match = re.search(
+                r"(?i)\bAuM\s+as\s+on\b.{0,160}?₹\s*([\d,]+(?:\.\d+)?)\s*crores?",
+                "\n".join(lines[heading_idx:section_end]),
+            )
+            aum_crore = float(aum_match.group(1).replace(",", "")) if aum_match else None
+
+            for line in section:
+                low = line.lower()
+                if any(x in low for x in (
+                    "no. of holdings", "% of net assets", "portfolio holdings",
+                    "industry classification", "asset allocation",
+                )):
+                    continue
+                if low.startswith((
+                    "equity & equity related instruments", "cash & cash equivalent",
+                    "preference shares", "mutual fund units", "total ",
+                )):
+                    continue
+
+                if "|" in line:
+                    cells = [x.strip() for x in line.strip("|").split("|")]
+                    if len(cells) >= 4:
+                        for name_cell, weight_cell in ((cells[0], cells[1]), (cells[2], cells[3])):
+                            weight = re.search(r"\d+(?:\.\d+)?", weight_cell.replace(",", ""))
+                            if weight:
+                                add_holding(matched_rows, seen_names, scheme,
+                                            name_cell, float(weight.group()), aum_crore)
+                        continue
+                    if len(cells) == 2:
+                        weight = re.search(r"\d+(?:\.\d+)?", cells[1].replace(",", ""))
+                        if weight:
+                            add_holding(matched_rows, seen_names, scheme,
+                                        cells[0], float(weight.group()), aum_crore)
+                        continue
+
+                weights = list(re.finditer(
+                    r"(?<![\w.])(\d{1,3}(?:\.\d{1,4})?)\s*%?(?![\w.])",
+                    line,
+                ))
+                if len(weights) >= 2:
+                    first, second = weights[0], weights[1]
+                    add_holding(matched_rows, seen_names, scheme,
+                                line[:first.start()], float(first.group(1)), aum_crore)
+                    add_holding(matched_rows, seen_names, scheme,
+                                line[first.end():second.start()], float(second.group(1)), aum_crore)
+                elif len(weights) == 1:
+                    one = weights[0]
+                    add_holding(matched_rows, seen_names, scheme,
+                                line[:one.start()], float(one.group(1)), aum_crore)
+
+        if not matched_rows:
+            print("INVESCO_JINA_TEXT_NO_ROWS", period, scheme)
+        else:
+            print("INVESCO_JINA_TEXT_ROWS", period, scheme, len(matched_rows),
+                  [h.name for h in matched_rows[:5]])
+            out.extend(matched_rows)
+    if not out:
+        raise ValueError(f"Invesco Jina factsheet text yielded no target rows for {period}")
+    return out
 
 
 def parse_invesco_factsheet_pdf(body, period, funds, filename):
@@ -1117,6 +1246,7 @@ def main():
             headers = dict(getattr(disclosure, "headers", None) or {})
             canara_pdf = slug == "canararobeco" and disclosure.filename.lower().endswith(".pdf")
             invesco_pdf = slug == "invesco" and disclosure.filename.lower().endswith(".pdf")
+            invesco_text = slug == "invesco" and disclosure.filename.lower().endswith(".txt")
             cached_body = getattr(disclosure, "cached_body", None)
             if slug == "invesco" and not invesco_pdf:
                 if cached_body is not None:
@@ -1125,15 +1255,22 @@ def main():
                     request = Request(disclosure.url, headers=headers, method=disclosure.method)
                     with urlopen(request, timeout=45) as response:
                         body = response.read()
-            elif canara_pdf or invesco_pdf:
+            elif canara_pdf or invesco_pdf or invesco_text:
                 local_session = session("chrome")
-                response = local_session.get(disclosure.url, headers=headers, timeout=60)
+                request_url = (
+                    getattr(disclosure, "download_url", disclosure.url)
+                    if invesco_text else disclosure.url
+                )
+                response = local_session.get(request_url, headers=headers, timeout=90)
                 if response.status_code == 403:
-                    response = sess.get(disclosure.url, headers=headers, timeout=60)
+                    response = sess.get(request_url, headers=headers, timeout=90)
                 response.raise_for_status()
                 body = response.content
-                if body[:5] != b"%PDF-":
-                    raise ValueError(f"not a PDF disclosure ({len(body)} bytes)")
+                if canara_pdf or invesco_pdf:
+                    if body[:5] != b"%PDF-":
+                        raise ValueError(f"not a PDF disclosure ({len(body)} bytes)")
+                elif invesco_text and len(body) < 512:
+                    raise ValueError(f"Jina Reader returned too little text ({len(body)} bytes)")
             else:
                 local_session = sess if slug == "boi" else session(getattr(mod, "IMPERSONATE", None))
                 local_alt = session("chrome")
@@ -1190,6 +1327,10 @@ def main():
                 )
             elif invesco_pdf:
                 parsed = parse_invesco_factsheet_pdf(
+                    body, disclosure.period, funds, disclosure.filename
+                )
+            elif invesco_text:
+                parsed = parse_invesco_factsheet_text(
                     body, disclosure.period, funds, disclosure.filename
                 )
             else:

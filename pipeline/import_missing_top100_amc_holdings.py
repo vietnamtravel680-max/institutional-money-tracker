@@ -12,7 +12,7 @@ from supabase import create_client
 from portfolio.amcs import registry
 
 BATCH = 500
-PARSER = "amc-official-adapter-gap-backfill-v14"
+PARSER = "amc-official-adapter-gap-backfill-v15"
 # [historical-backfill] rerun remaining AMC gaps using locked dependencies and month-specific scheme matching
 
 SCHEME_ALIASES = {
@@ -271,7 +271,7 @@ def main():
                         url = matches[0] if len(matches) == 1 else None
                     name = (row.get("name") or "").strip()
                     isin = (row.get("isin") or "").strip().upper() or None
-                    if not isin and source.lower().endswith(".pdf"):
+                    if not isin and source.lower().endswith((".pdf", ".txt")):
                         if security_lookup is None:
                             security_lookup = load_security_lookup()
                         matches = security_lookup.get(security_key(name), set())
