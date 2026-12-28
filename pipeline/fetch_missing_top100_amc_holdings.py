@@ -112,7 +112,10 @@ def text_matches_fund(value, fund, tokens_by_fund=None):
 
 
 def _filename_from_url(url):
-    return urlparse(url).path.rsplit("/", 1)[-1] or "portfoliodef discover_invesco_disclosures(sess, funds, periods):
+    return urlparse(url).path.rsplit("/", 1)[-1] or "portfolio.xlsx"
+
+
+def discover_invesco_disclosures(sess, funds, periods):
     """Use the public cached holdings API when Invesco blocks cloud-hosted AMC downloads.
 
     The manifest URL remains the official AMC source URL; fetch_url is only the
@@ -121,7 +124,6 @@ def _filename_from_url(url):
     manifest_path = os.path.join("portfolio", "manifest", "invesco.csv")
     if not os.path.exists(manifest_path):
         raise FileNotFoundError("Invesco official source manifest is unavailable")
-    manifest_rows = []
     with open(manifest_path, newline="", encoding="utf-8-sig") as fh:
         manifest_rows = list(csv.DictReader(fh))
 
@@ -142,11 +144,9 @@ def _filename_from_url(url):
                 print("INVESCO_MANIFEST_MISSING", code, fund_name, period)
                 continue
             for row in candidates:
-                source_url = (row.get("url") or "").strip()
-                filename = f"{code}_{period}.json"
                 disclosure = Disclosure(
-                    amc="invesco", period=period, url=source_url,
-                    filename=filename, scheme=fund_name,
+                    amc="invesco", period=period, url=(row.get("url") or "").strip(),
+                    filename=f"{code}_{period}.json", scheme=fund_name,
                     headers={"Accept": "application/json"},
                 )
                 disclosure.fetch_url = (
