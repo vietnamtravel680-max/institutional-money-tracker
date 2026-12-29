@@ -50,8 +50,6 @@ def parse_args():
         help="Exact YYYY-MM-DD reporting date for holdings/AUM; YYYY for NAV.",
     )
     parser.add_argument("--output-dir", default="archive-export")
-    parser.add_argument("--dry-run", action="store_true", default=True,
-                        help="Validate and write local files only (default).")
     return parser.parse_args()
 
 
@@ -116,8 +114,8 @@ def main():
     if not rows:
         raise RuntimeError("Selected partition is empty; refusing to create an archive manifest.")
 
-    columns = list(rows[0].keys())
-    if any(list(row.keys()) != columns for row in rows):
+    columns = sorted(rows[0].keys())
+    if any(set(row.keys()) != set(columns) for row in rows):
         raise RuntimeError("Row schema changed during export; refusing to write inconsistent CSV.")
 
     output_dir = Path(args.output_dir) / args.dataset / partition
@@ -144,6 +142,9 @@ def main():
         raise RuntimeError(f"Row validation failed: expected {len(rows)}, decoded {verified_count}.")
 
     entity_field = DATASETS[args.dataset]["entity"]
+    period_column = DATASETS[args.dataset]["filter"]
+    period_values = sorted(str(row[period_column]) for row in rows if row.get(period_column) is not None)
+    retrieved_values = sorted(str(row["retrieved_at"]) for row in rows if row.get("retrieved_at"))
     manifest = {
         "archive_version": "v1-pilot",
         "schema_version": 1,
@@ -153,6 +154,9 @@ def main():
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "row_count": len(rows),
         "distinct_entities": len({str(row.get(entity_field)) for row in rows}),
+        "business_period_min": period_values[0] if period_values else None,
+        "business_period_max": period_values[-1] if period_values else None,
+        "source_watermark": max(retrieved_values) if retrieved_values else None,
         "columns": columns,
         "file": archive_name,
         "file_bytes": len(archive_bytes),
