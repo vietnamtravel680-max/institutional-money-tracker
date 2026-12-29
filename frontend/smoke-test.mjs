@@ -369,7 +369,8 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-29-03");
+  console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-04");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
