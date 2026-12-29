@@ -337,6 +337,21 @@ try {
   const changeCoverageCount=changeCoverageMatch?Number(changeCoverageMatch[1]):0;
   if(healthMetrics.feeds!==9 || healthMetrics.holdings!=="100/100" || !changeCoverageMatch || changeCoverageCount<90 || changeCoverageCount>100 || healthMetrics.sourceLinks<8) throw new Error("Live data-health panel did not reflect valid current coverage: "+JSON.stringify(healthMetrics));
 
+  // Historical AMC gaps must be disclosed interactively, never presented as zero holdings.
+  const holdingsCoverageRow=page.locator("#data-health-body tr").filter({hasText:"Mutual-fund portfolio snapshots"}).first();
+  await holdingsCoverageRow.click();
+  const gapExplanation=page.locator("#data-health-body .health-explanation-row");
+  await gapExplanation.waitFor({state:"visible",timeout:5000});
+  const explanationText=await gapExplanation.innerText();
+  if(!/Invesco/i.test(explanationText)||!/Bandhan/i.test(explanationText)||!/not evidence.*zero shares/i.test(explanationText))
+    throw new Error("Historical AMC coverage explanation is missing or misleading: "+explanationText);
+  await holdingsCoverageRow.click();
+  if(await gapExplanation.count()!==0)throw new Error("Historical AMC coverage explanation did not collapse on second click.");
+  const changesCoverageRow=page.locator("#data-health-body tr").filter({hasText:"Monthly fund holding changes"}).first();
+  await changesCoverageRow.click();
+  if(await page.locator("#data-health-body .health-explanation-row").count()!==1)
+    throw new Error("Monthly holding changes row did not open its historical coverage explanation.");
+
 
   // Mobile navigation.
   await page.setViewportSize({width:390,height:844});
@@ -347,7 +362,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-28-01");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-02");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
