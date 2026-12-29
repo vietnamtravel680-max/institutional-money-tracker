@@ -473,6 +473,20 @@
         });
         body.append(tr);
       });
+      exits.sort((a,b)=>a.rank-b.rank).forEach(row=>{
+        const relation=Array.isArray(row.funds)?row.funds[0]:row.funds;
+        const tr=document.createElement("tr");tr.className="ranking-exited-row";
+        const values=["—",relation?.scheme_name||relation?.scheme_code||"Exited fund",relation?.amc_name||"—",row.rank,"EXIT",Number(row.composite_score).toFixed(1)];
+        values.forEach((value,index)=>{
+          const td=document.createElement("td");
+          if(index===1&&relation?.scheme_code){
+            const link=document.createElement("a");link.href="/funds/?scheme="+encodeURIComponent(relation.scheme_code);link.textContent=String(value);td.append(link);
+          }else td.textContent=String(value);
+          if(index===4)td.className="negative";
+          tr.append(td);
+        });
+        body.append(tr);
+      });
       $("#ranking-history-meta").textContent=latestDate+" vs "+priorDate;
       $("#ranking-history-note").textContent=latest.length+" funds ranked on "+latestDate+" compared with "+prior.length+" on "+priorDate+". Methodology version: "+(latest[0]?.methodology_version||"not recorded")+". Snapshots began on "+dates[dates.length-1]+"; no older historical Top 100 membership is available.";
     }catch(error){
