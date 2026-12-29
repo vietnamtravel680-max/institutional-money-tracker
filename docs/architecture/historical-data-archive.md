@@ -107,6 +107,18 @@ Never publish a partition as ready until its checksum and row-level validation p
 
 The selected initial pilot partition has been checked against live SQL counts: November 2026 `portfolio_snapshots` contains 7,530 rows across 100 funds; November 2026 `fund_holding_changes` contains 7,126 rows across 98 funds. September 2026 `scheme_aum_history` contains 8,583 rows across 8,583 scheme codes. These are source-side reconciliation baselines, not yet completed exports.
 
+## Read-only archive API worker
+
+The R2 pilot read path is implemented in `workers/archive-api/src/index.js`. It reads a per-partition `latest.json` pointer, validates the manifest and its SHA-256 metadata, checks object size and gzip/source-immutability declarations, then streams the private R2 object. Endpoints are:
+
+- `GET /health`
+- `GET /v1/pilot/{dataset}/{partition}` — returns the compressed archive object
+- `GET /v1/pilot/{dataset}/{partition}/manifest` — returns the validated manifest
+
+The upload workflow now writes immutable data and manifest objects with SHA-256 custom metadata, then updates the small `latest.json` pointer. The Worker bucket binding is named `ARCHIVE_BUCKET` and expects the R2 bucket `institutional-money-archive`. The manual deployment workflow requires GitHub secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; the upload workflow separately requires the R2 S3 credentials. The API worker is not yet deployed and no frontend reads have been switched to it.
+
+Offline worker tests cover archive retrieval, manifest retrieval, invalid datasets/partitions, missing pointers and path-escape rejection.
+
 ## Implementation prerequisites
 
 - Cloudflare R2 bucket and credentials configured as GitHub Actions secrets and Worker secrets by the project owner.
