@@ -77,13 +77,17 @@ jobs:
           SHA="$(sha256sum "$FILE" | cut -d' ' -f1)"
           KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/$(basename "$FILE")"
           ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-          aws --endpoint-url "$ENDPOINT" s3 cp "$FILE" "s3://$R2_BUCKET_NAME/$KEY" --only-show-errors
+          aws --endpoint-url "$ENDPOINT" s3 cp "$FILE" "s3://$R2_BUCKET_NAME/$KEY" --metadata sha256="$SHA" --only-show-errors
           MANIFEST_SHA="$(sha256sum "$LOCAL_DIR/manifest.json" | cut -d" " -f1)"
           MANIFEST_KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/manifest-sha256=$MANIFEST_SHA/manifest.json"
-          aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/manifest.json" "s3://$R2_BUCKET_NAME/$MANIFEST_KEY" --only-show-errors
+          aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/manifest.json" "s3://$R2_BUCKET_NAME/$MANIFEST_KEY" --metadata sha256="$MANIFEST_SHA" --only-show-errors
           aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$KEY" >/dev/null
           aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$MANIFEST_KEY" >/dev/null
-          echo "R2 upload and object existence check passed: $KEY"
+          printf '{"dataset":"%s","partition":"%s","key":"%s","manifest_key":"%s","sha256":"%s","manifest_sha256":"%s"}\n' "$DATASET" "$PARTITION" "$KEY" "$MANIFEST_KEY" "$SHA" "$MANIFEST_SHA" > "$LOCAL_DIR/latest.json"
+          POINTER_KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/latest.json"
+          aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/latest.json" "s3://$R2_BUCKET_NAME/$POINTER_KEY" --content-type application/json --cache-control no-cache --only-show-errors
+          aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$POINTER_KEY" >/dev/null
+          echo "R2 upload, immutable object, manifest and latest pointer checks passed: $KEY"
 
       - name: Preserve validated export as workflow artifact
         uses: actions/upload-artifact@v4
