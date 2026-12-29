@@ -408,3 +408,33 @@ a{transition:color .15s ease}
   .topbar.menu-open #primary-nav a{color:#e4eef8;padding:10px 11px;border-radius:8px}
   .topbar.menu-open #primary-nav a:hover,.topbar.menu-open #primary-nav a:focus-visible{background:#244967;color:#fff}
 }
+
+
+/* Dense research tables and filter controls: calmer, easier to scan */
+.table-wrap{border-top:1px solid #e7edf3;scrollbar-color:#bdcad8 #f1f4f7;scrollbar-width:thin}
+.table-wrap table{border-collapse:separate;border-spacing:0}
+.table-wrap thead th{position:sticky;top:0;z-index:2;background:#eef3f8;box-shadow:0 1px 0 #dce5ee}
+.table-wrap tbody tr:nth-child(even){background:#fbfcfe}
+.table-wrap tbody tr:hover{background:#edf5fd}
+.table-wrap tbody tr:last-child td{border-bottom:0}
+.table-topline,.table-heading{background:linear-gradient(180deg,#fff,#fbfcfe)}
+.table-actions{gap:8px}
+.record-count{font-variant-numeric:tabular-nums;font-weight:800;padding:6px 9px;border-radius:7px}
+input,select,textarea{font-family:"DM Sans",Inter,system-ui,sans-serif}
+input:not([type=checkbox]):not([type=radio]),select,textarea{accent-color:#1768c5}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4b98df;outline-offset:2px}
+.chart-card .card-heading{align-items:flex-start}
+.chart-card .card-heading .eyebrow{margin-bottom:7px}
+.chart-card .card-heading h3{line-height:1.25}
+.chart-card .chart-legend i{width:9px;height:9px;border-radius:3px}
+.screen-controls,.filter-row,.screener-controls{gap:11px}
+.screen-controls select,.filter-row select,.screener-controls select{min-height:39px;border:1px solid #cbd7e3;border-radius:9px;background:#fff;padding:0 11px;color:#243b55;font-size:11px;font-weight:600}
+.screen-controls label,.filter-row label,.screener-controls label{font-size:10px;font-weight:800;letter-spacing:.2px;color:#5b6f86}
+footer{border-top:1px solid #d9e2ec;background:#e9eef4;color:#66788e}
+@media(max-width:760px){
+ .table-wrap{border-radius:0}
+ .table-topline,.table-heading{padding:15px 14px 12px}
+ .table-actions{flex-wrap:wrap}
+ .screen-controls,.filter-row,.screener-controls{align-items:stretch}
+ .screen-controls select,.filter-row select,.screener-controls select{width:100%}
+}
