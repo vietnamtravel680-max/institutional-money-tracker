@@ -217,6 +217,8 @@ th{font-size:10px;letter-spacing:.35px}
 
 /* Click-to-expand explanation for historical AMC holdings coverage */
 .data-health-table-card tr.health-clickable{cursor:pointer}
+.data-health-table-card tr.health-clickable:focus-visible{outline:3px solid var(--blue);outline-offset:-3px;background:var(--surface-soft,#f5f8fc)}
+
 .data-health-table-card tr.health-clickable:hover{background:var(--surface-soft,#f5f8fc)}
 .data-health-table-card tr.health-clickable td:first-child::after{content:"  ⓘ";color:var(--blue);font-weight:800}
 .data-health-table-card tr.health-clickable[aria-expanded="true"]{background:#eef5ff}
