@@ -201,10 +201,11 @@ try {
   const fundsRoute=await openRoute("/funds/","funds","#fund-lab");
   const rankingHistoryMetrics=await page.evaluate(()=>({
     rows:document.querySelectorAll("#ranking-history-body tr").length,
+    exitRows:document.querySelectorAll("#ranking-history-body tr.ranking-exited-row").length,
     meta:document.querySelector("#ranking-history-meta")?.textContent?.trim()||"",
     summary:Array.from(document.querySelectorAll("#ranking-history-summary strong")).map(x=>x.textContent)
   }));
-  if(rankingHistoryMetrics.rows<90 || !/2026-12-29 vs 2026-12-28/.test(rankingHistoryMetrics.meta))
+  if(rankingHistoryMetrics.rows<90 || rankingHistoryMetrics.exitRows!==Number(rankingHistoryMetrics.summary[1]) || !/2026-12-29 vs 2026-12-28/.test(rankingHistoryMetrics.meta))
     throw new Error("Daily Top 100 ranking history did not load the latest two snapshots: "+JSON.stringify(rankingHistoryMetrics));
   const firstFund=page.locator("#top-funds-body tr[data-fund-id]").first();
   await firstFund.waitFor({state:"visible",timeout:30000});
@@ -419,7 +420,7 @@ try {
   if(mobileOverflow) throw new Error("Mobile page has horizontal viewport overflow.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-07");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-08");
   console.log("MOBILE_SEARCH_METRICS",JSON.stringify(mobileSearchMetrics));
   console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
