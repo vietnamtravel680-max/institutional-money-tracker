@@ -225,3 +225,33 @@ th{font-size:10px;letter-spacing:.35px}
 .data-health-table-card .health-explanation-row td{white-space:normal;background:#f5f8fc;padding:16px 18px;border-left:3px solid var(--blue)}
 .data-health-table-card .health-explanation-row strong{display:block;margin-bottom:5px;color:var(--ink,#17243a)}
 .data-health-table-card .health-explanation-row p{margin:0;max-width:1050px;line-height:1.65;color:var(--muted,#586579)}
+
+/* Universal stock and mutual-fund search */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.global-search{position:relative;flex:0 1 245px;min-width:190px;z-index:35}
+.global-search-field{height:39px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);border-radius:9px;background:#f9fbfd}
+.global-search-field>span{font-size:19px;line-height:1;color:var(--muted)}
+.global-search-field input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:600 11px "DM Sans",sans-serif}
+.global-search-field input::placeholder{color:#8997a9}
+.global-search-field kbd{flex-shrink:0;border:1px solid var(--line2);border-radius:4px;padding:2px 5px;background:white;color:var(--muted);font:700 8px "DM Sans",sans-serif}
+.global-search-results{position:absolute;top:calc(100% + 8px);left:0;width:min(390px,calc(100vw - 24px));max-height:min(65vh,470px);overflow:auto;background:white;border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 45px rgba(22,42,68,.18);padding:7px;z-index:50}
+.global-search-results[hidden]{display:none!important}
+.global-search-group{padding:8px 9px 5px;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:1.2px}
+.global-search-result{display:grid;grid-template-columns:48px minmax(0,1fr);gap:2px 9px;align-items:center;padding:9px;border-radius:8px;text-decoration:none;color:var(--ink)}
+.global-search-result:hover,.global-search-result.active{background:#f0f5fc}
+.global-search-result strong{font-size:11px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.global-search-result small{grid-column:2;color:var(--muted);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.global-search-type{grid-row:1 / span 2;align-self:center;color:#2864b4;background:#eaf2ff;border-radius:5px;padding:4px 5px;text-align:center;font-size:7px;font-weight:900;letter-spacing:.5px}
+.global-search-type.fund{color:#08765f;background:#e6f6f1}
+.global-search-message{padding:16px 10px;color:var(--muted);font-size:10px}
+.global-search-field:focus-within{border-color:#9bb9e5;box-shadow:0 0 0 3px #3978d715}
+@media(max-width:1100px){.topbar{gap:13px}.topbar nav{gap:10px}.topbar nav a{font-size:10px}.global-search{flex-basis:205px;min-width:165px}}
+@media(max-width:850px){
+  .topbar{height:auto;min-height:76px;flex-wrap:wrap;gap:10px;padding-top:11px;padding-bottom:11px}
+  .brand{order:1}.mobile-menu-toggle{order:2;margin-left:auto}
+  .global-search{order:3;flex:1 1 100%;min-width:0;max-width:none}
+  .header-right{order:4;margin-left:auto}
+  .topbar:not(.menu-open) #primary-nav{display:none}
+  .topbar.menu-open #primary-nav{display:grid!important;position:absolute;top:61px;left:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 35px rgba(31,54,82,.16);z-index:40}
+}
+@media(max-width:420px){.header-right .market-tag{display:none}.global-search-field kbd{display:none}}
