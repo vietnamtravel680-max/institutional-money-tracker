@@ -865,8 +865,10 @@
       const historyGap = x.dataset==="Mutual-fund portfolio snapshots" || x.dataset==="Monthly fund holding changes";
       if(historyGap){
         tr.classList.add("health-clickable");
+        tr.setAttribute("role","button");
+        tr.setAttribute("tabindex","0");
         tr.setAttribute("aria-expanded","false");
-        tr.addEventListener("click",()=>{
+        const toggleCoverageExplanation=()=>{
           const existing=body.querySelector('[data-health-explanation="'+CSS.escape(x.dataset)+'"]');
           if(existing){existing.remove();tr.setAttribute("aria-expanded","false");return;}
           body.querySelectorAll(".health-explanation-row").forEach(row=>row.remove());
@@ -881,6 +883,13 @@
           message.textContent="Some historical AMC portfolio disclosures could not be added reliably. Invesco’s older monthly holdings documents were not successfully retrieved by the importer. Bandhan documents were retrieved and parsed, but some scheme names did not match the tracker’s scheme records. This is a source-retrieval and scheme-matching limitation—not evidence that the funds held zero shares. Recent reported months remain available; older gaps are left blank rather than estimated or filled with zero. Historical coverage may therefore vary by fund and month.";
           cell.append(heading,message);detail.append(cell);
           tr.after(detail);tr.setAttribute("aria-expanded","true");
+        };
+        tr.addEventListener("click",(event)=>{
+          if(event.target.closest("a"))return;
+          toggleCoverageExplanation();
+        });
+        tr.addEventListener("keydown",(event)=>{
+          if(event.key==="Enter"||event.key===" "){event.preventDefault();toggleCoverageExplanation();}
         });
       }
       body.append(tr);
