@@ -28,6 +28,22 @@ Daily NSE FII/DII figures are aggregate market-wide cash-market flows, not stock
 
 NAV is daily, AUM is quarterly, mutual-fund portfolios are monthly (debt schemes may disclose more frequently), and company shareholding is quarterly. The dashboard displays each dataset's own reporting date.
 
+## Public research interface
+
+- Eight linked views: dashboard, stocks, mutual funds, screeners, portfolio consensus, AUM, market flows and methodology/data health.
+- Global stock and Top 100 fund search is available in the shared header; Ctrl/Command+K focuses it. Results open shareable stock/fund deep links.
+- Stock research separates quarterly FII/FPI and total DII disclosures from monthly mutual-fund portfolio changes. Mutual funds are a subset of DII and are not added twice.
+- Holdings/value changes are shown as monthly bars; reported disclosure frequencies are preserved rather than interpolated into artificial monthly observations.
+- Daily Top 100 ranking snapshots are retained in `fund_rankings`. The public membership comparison shows entries, exits and rank movement between the latest snapshots. Historical snapshots begin on 26 December 2026; older Top 100 membership is not reconstructed.
+
+## Archive migration status
+
+A manual, read-only historical archive exporter is available at `pipeline/archive_export.py`. It exports one selected partition to compressed CSV, validates row count and SHA-256, and writes a manifest. Its GitHub Actions workflow does not upload to R2 unless explicitly enabled. No production rows are deleted or moved, and the frontend does not yet depend on R2. The archive exporter has offline unit tests; R2 credentials and a bucket are still required before an upload/retrieval pilot can be validated.
+
+## Quality checks
+
+The live browser smoke test exercises all eight public routes, stock/fund search and deep links, charts, CSV exports, data-health explanations, daily Top 100 history, and tablet/mobile navigation. It fails on JavaScript exceptions, Supabase REST errors or failed site requests. Offline tests cover the archive exporter's validation and fail-closed behavior.
+
 ## Infrastructure
 
 - GitHub Actions: scheduled ingestion and validation.
