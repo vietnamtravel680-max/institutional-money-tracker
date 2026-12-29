@@ -64,7 +64,6 @@ jobs:
           PERIOD: ${{ inputs.period }}
         run: |
           set -euo pipefail
-          : "${SUPABASE_URL:?}" 2>/dev/null || true
           test -n "$AWS_ACCESS_KEY_ID" || (echo "Missing R2_ACCESS_KEY_ID secret" && exit 1)
           test -n "$AWS_SECRET_ACCESS_KEY" || (echo "Missing R2_SECRET_ACCESS_KEY secret" && exit 1)
           test -n "$R2_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID secret" && exit 1)
