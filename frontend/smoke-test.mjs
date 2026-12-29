@@ -52,6 +52,27 @@ async function openRoute(path, pageType, visibleSelector) {
 try {
   // Home dashboard: load only overview-specific data.
   const home = await openRoute("/", "home", "#home-shortcuts");
+  const globalSearchInput=page.locator("#global-search-input");
+  await page.keyboard.press("Control+k");
+  if(!(await globalSearchInput.evaluate(el=>document.activeElement===el)))
+    throw new Error("Ctrl+K did not focus the universal search input.");
+  await globalSearchInput.fill("HDFC");
+  await page.waitForFunction(()=>document.querySelectorAll("#global-search-results a.global-search-result").length>=4,
+    undefined,{timeout:30000});
+  const globalSearchMetrics=await page.evaluate(()=>({
+    stockResults:document.querySelectorAll('#global-search-results a[href^="/stocks/"]').length,
+    fundResults:document.querySelectorAll('#global-search-results a[href^="/funds/"]').length,
+    expanded:document.querySelector("#global-search-input")?.getAttribute("aria-expanded")
+  }));
+  if(globalSearchMetrics.stockResults<2 || globalSearchMetrics.fundResults<1 || globalSearchMetrics.expanded!=="true")
+    throw new Error("Universal search did not return both stock and fund results: "+JSON.stringify(globalSearchMetrics));
+  await page.locator('#global-search-results a[href^="/stocks/"]').first().click();
+  await page.waitForFunction(()=>location.pathname==="/stocks/" && !!new URLSearchParams(location.search).get("symbol"),
+    undefined,{timeout:30000});
+  await page.waitForFunction(()=>/Live data connected/i.test(document.querySelector("#connection-status")?.textContent||""),
+    undefined,{timeout:90000});
+  await page.goto(new URL("/",baseUrl).toString(),{waitUntil:"domcontentloaded",timeout:60000});
+  await openRoute("/", "home", "#home-shortcuts");
   const homeMetrics = await page.evaluate(() => {
     const read = s => document.querySelector(s)?.textContent?.trim() || null;
     return {
@@ -370,7 +391,8 @@ try {
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-04");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-05");
+  console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
