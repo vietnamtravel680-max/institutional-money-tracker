@@ -398,7 +398,13 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
   const mobileNavVisible=await page.locator('#primary-nav a[href="/funds/"]').isVisible();
-  if(!mobileNavVisible) throw new Error("Mobile navigation links are not visible after opening the menu.");
+  const mobileNavPlacement=await page.evaluate(()=>{
+    const nav=document.querySelector("#primary-nav")?.getBoundingClientRect();
+    const search=document.querySelector(".global-search")?.getBoundingClientRect();
+    return {navTop:nav?.top??null,searchBottom:search?.bottom??null,belowHeader:!!nav&&!!search&&nav.top>=search.bottom-1};
+  });
+  if(!mobileNavVisible||!mobileNavPlacement.belowHeader)
+    throw new Error("Mobile navigation links are hidden or overlap the search/header: "+JSON.stringify({mobileNavVisible,mobileNavPlacement}));
   await mobileToggle.click();
   const mobileSearch=page.locator("#global-search-input");
   if(!(await mobileSearch.isVisible())) throw new Error("Universal search is not visible on mobile.");
@@ -420,7 +426,7 @@ try {
   if(mobileOverflow) throw new Error("Mobile page has horizontal viewport overflow.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-08");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-09");
   console.log("MOBILE_SEARCH_METRICS",JSON.stringify(mobileSearchMetrics));
   console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
