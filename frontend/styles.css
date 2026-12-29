@@ -488,3 +488,115 @@ body[data-page="home"] .kpi-grid{margin-top:0}
  body[data-page="home"] .hero h1{font-size:clamp(37px,10vw,47px)}
 }
 @media(prefers-reduced-motion:reduce){body[data-page="home"] .hero *{transition:none!important}}
+
+
+/* Research-page visual system: distinct stock and fund workspaces */
+body[data-page="stocks"] .hero,
+body[data-page="funds"] .hero{
+  position:relative;isolation:isolate;overflow:hidden;
+  margin:26px 0 24px;padding:clamp(28px,3.6vw,48px);
+  border:1px solid #294967;border-radius:20px;
+  background:
+    radial-gradient(ellipse at 82% 8%,rgba(48,157,181,.22),transparent 36%),
+    linear-gradient(120deg,#10243b 0%,#183b58 66%,#1a5360 120%);
+  box-shadow:0 18px 42px rgba(12,34,57,.16);
+}
+body[data-page="stocks"] .hero:before,
+body[data-page="funds"] .hero:before{
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.15;pointer-events:none;
+  background-image:linear-gradient(rgba(190,220,242,.18) 1px,transparent 1px),linear-gradient(90deg,rgba(190,220,242,.18) 1px,transparent 1px);
+  background-size:30px 30px;mask-image:linear-gradient(110deg,#000,transparent 82%);
+}
+body[data-page="stocks"] .hero .eyebrow,
+body[data-page="funds"] .hero .eyebrow{color:#83d8e8}
+body[data-page="stocks"] .hero h1,
+body[data-page="funds"] .hero h1{color:#f4f8fc}
+body[data-page="stocks"] .hero h1 span,
+body[data-page="funds"] .hero h1 span{color:#67dec3}
+body[data-page="stocks"] .hero-sub,
+body[data-page="funds"] .hero-sub{color:#c5d5e2}
+body[data-page="stocks"] .hero-side,
+body[data-page="funds"] .hero-side{background:rgba(7,24,42,.38);border:1px solid rgba(194,222,240,.22);backdrop-filter:blur(9px)}
+body[data-page="stocks"] .hero-side-top,
+body[data-page="funds"] .hero-side-top,
+body[data-page="stocks"] .hero-side-bottom,
+body[data-page="funds"] .hero-side-bottom{color:#bdd0df}
+body[data-page="stocks"] .hero-side-main strong,
+body[data-page="funds"] .hero-side-main strong{color:#f5fbff}
+body[data-page="stocks"] .hero-side-main p,
+body[data-page="funds"] .hero-side-main p{color:#bdd0df}
+body[data-page="stocks"] .hero-side-bottom b,
+body[data-page="funds"] .hero-side-bottom b{color:#73e0c8}
+body[data-page="stocks"] .hero .btn-primary,
+body[data-page="funds"] .hero .btn-primary{background:#20a88e;color:#062b2a}
+body[data-page="stocks"] .hero .btn-plain,
+body[data-page="funds"] .hero .btn-plain{color:#e4eef7;border-color:#55738e;background:rgba(255,255,255,.05)}
+
+body[data-page="stocks"] main>.section,
+body[data-page="funds"] main>.section{padding-top:48px}
+body[data-page="stocks"] .section-heading,
+body[data-page="funds"] .section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:22px}
+body[data-page="stocks"] .section-heading h2,
+body[data-page="funds"] .section-heading h2{font-size:clamp(27px,3vw,36px);letter-spacing:-1.15px}
+body[data-page="stocks"] .section-heading .eyebrow,
+body[data-page="funds"] .section-heading .eyebrow{font-weight:800}
+body[data-page="stocks"] .stock-picker,
+body[data-page="funds"] .stock-picker{
+  background:linear-gradient(135deg,#fff 0%,#f6f9fc 100%);
+  border:1px solid #cbd9e7;border-radius:15px;
+  box-shadow:0 8px 24px rgba(17,43,70,.07);
+}
+body[data-page="stocks"] .stock-picker .picker-field label,
+body[data-page="funds"] .stock-picker .picker-field label{font-size:11px;font-weight:800;color:#40566e}
+body[data-page="stocks"] .stock-picker .search-box,
+body[data-page="funds"] .stock-picker .search-box{background:#fff;border:1px solid #bdcddd;box-shadow:0 2px 7px rgba(20,44,69,.04)}
+body[data-page="stocks"] .stock-title-row,
+body[data-page="funds"] .stock-title-row{margin-top:15px;padding:20px 21px;background:#f5f8fb;border:1px solid #dce5ee;border-radius:14px}
+body[data-page="stocks"] .stock-title-row h3,
+body[data-page="funds"] .stock-title-row h3{font-size:clamp(23px,2.5vw,30px);letter-spacing:-.8px}
+body[data-page="stocks"] .data-date,
+body[data-page="funds"] .data-date{font-weight:700;color:#526a82}
+body[data-page="stocks"] .stock-kpis,
+body[data-page="funds"] .stock-kpis{gap:12px;margin-top:14px}
+body[data-page="stocks"] .stock-kpi,
+body[data-page="funds"] .stock-kpi{position:relative;overflow:hidden;min-height:112px}
+body[data-page="stocks"] .stock-kpi:before,
+body[data-page="funds"] .stock-kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#7291b0}
+body[data-page="stocks"] .fii-kpi:before{background:#2782cf}
+body[data-page="stocks"] .dii-kpi:before{background:#119b82}
+body[data-page="stocks"] .mf-kpi:before{background:#8b70c5}
+body[data-page="stocks"] .value-kpi:before{background:#c58d37}
+body[data-page="stocks"] .stock-kpi strong,
+body[data-page="funds"] .stock-kpi strong{font-variant-numeric:tabular-nums;letter-spacing:-.7px}
+body[data-page="stocks"] .investor-tabs{margin:14px 0 8px}
+body[data-page="stocks"] .chart-grid,
+body[data-page="funds"] .chart-grid{gap:15px}
+body[data-page="stocks"] .chart-card,
+body[data-page="funds"] .chart-card{border-radius:15px;box-shadow:0 7px 21px rgba(17,43,70,.055)}
+body[data-page="stocks"] .chart-card .card-heading,
+body[data-page="funds"] .chart-card .card-heading{padding-bottom:9px;border-bottom:1px solid #edf1f5}
+body[data-page="stocks"] .chart-card .card-heading h3,
+body[data-page="funds"] .chart-card .card-heading h3{font-size:18px}
+body[data-page="stocks"] .table-card,
+body[data-page="funds"] .table-card{border-radius:15px;box-shadow:0 7px 21px rgba(17,43,70,.05)}
+body[data-page="stocks"] .table-topline,
+body[data-page="funds"] .table-topline{display:flex;align-items:center;justify-content:space-between;gap:16px}
+body[data-page="stocks"] .table-topline h3,
+body[data-page="funds"] .table-topline h3{font-size:17px}
+body[data-page="stocks"] .section-footnote,
+body[data-page="funds"] .section-footnote{padding:13px 16px;border-left:3px solid #8daac5;background:#f3f7fa;border-radius:0 9px 9px 0;color:#5c7086}
+body[data-page="stocks"] .insight-strip{border-radius:14px;overflow:hidden}
+body[data-page="stocks"] .insight-strip strong{font-variant-numeric:tabular-nums}
+body[data-page="stocks"] .fund-change-kpi,
+body[data-page="funds"] .fund-change-kpi{background:#fff}
+body[data-page="stocks"] .stock-compare-card{margin-top:24px}
+body[data-page="stocks"] .stock-fund-movement{margin-top:28px}
+body[data-page="stocks"] .stock-fund-movement>.section-heading{padding:18px 20px;background:#f3f7fb;border:1px solid #dce5ee;border-radius:14px}
+body[data-page="funds"] .fund-kpis .stock-kpi{min-height:105px}
+
+@media(max-width:760px){
+  body[data-page="stocks"] .hero,body[data-page="funds"] .hero{margin:16px 0;padding:25px 18px;border-radius:16px}
+  body[data-page="stocks"] .section-heading,body[data-page="funds"] .section-heading{align-items:flex-start;flex-direction:column;gap:9px}
+  body[data-page="stocks"] .stock-title-row,body[data-page="funds"] .stock-title-row{padding:15px}
+  body[data-page="stocks"] .table-topline,body[data-page="funds"] .table-topline{align-items:flex-start;flex-direction:column}
+}
