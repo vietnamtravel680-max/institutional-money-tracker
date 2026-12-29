@@ -35,6 +35,7 @@ NAV is daily, AUM is quarterly, mutual-fund portfolios are monthly (debt schemes
 - Stock research separates quarterly FII/FPI and total DII disclosures from monthly mutual-fund portfolio changes. Mutual funds are a subset of DII and are not added twice.
 - Holdings/value changes are shown as monthly bars; reported disclosure frequencies are preserved rather than interpolated into artificial monthly observations.
 - Daily Top 100 ranking snapshots are retained in `fund_rankings`. The public membership comparison shows entries, exits and rank movement between the latest snapshots. Historical snapshots begin on 26 December 2026; older Top 100 membership is not reconstructed.
+- The fund research page includes a two-fund portfolio-overlap analyser using the latest common monthly holdings, mapped ISINs and disclosed portfolio weights. Missing weights remain unavailable rather than being treated as zero.
 
 ## Archive migration status
 
