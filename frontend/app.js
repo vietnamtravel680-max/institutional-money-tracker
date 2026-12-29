@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__" };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__", rankingPoolDate: null, rankingPoolCount: null, rankingPoolLoading: false };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -585,9 +585,23 @@
   }
   function renderFunds(items) {
     const body=$("#top-funds-body");body.replaceChildren();
-    if(!items.length){emptyRow(body,7,"No funds currently meet all ranking data requirements.");return;}
+    const fullList=state.allTopFunds.length?state.allTopFunds:items;
+    const selectedCount=fullList.length;
+    const rankingDate=fullList[0]?.ranking_date||items[0]?.ranking_date||"—";
+    const meta=$("#ranking-date");
+    const updateMeta=()=>{
+      if(meta)meta.textContent="Updated "+rankingDate+" · "+selectedCount+" selected"+(state.rankingPoolCount!=null&&state.rankingPoolDate===rankingDate?" from "+state.rankingPoolCount+" eligible schemes":"");
+    };
+    updateMeta();
+    if(!items.length){emptyRow(body,7,"No funds match this search. Clear the filter to see the Top 100.");return;}
     items.forEach((f,i)=>{const tr=appendRow(body,[i+1,f.scheme_name,f.amc_name||"—",f.latest_aum_inr==null?"—":fmt(Number(f.latest_aum_inr)/1e7,0),pct(f.return_1y_pct),pct(f.return_3y_cagr_pct),f.ranking_score==null?"—":fmt(f.ranking_score,2)]);tr.className="fund-row";tr.dataset.fundId=f.id;});
-    $("#ranking-date").textContent="Updated "+(items[0].ranking_date||"—")+" · "+items.length+" schemes";
+    if(rankingDate!=="—"&&state.rankingPoolDate!==rankingDate&&!state.rankingPoolLoading){
+      state.rankingPoolLoading=true;
+      getAll("fund_rankings?select=rank&ranking_date=eq."+encodeURIComponent(rankingDate))
+        .then(rows=>{state.rankingPoolDate=rankingDate;state.rankingPoolCount=rows.length;updateMeta();})
+        .catch(error=>console.warn("Ranking candidate count unavailable:",error))
+        .finally(()=>{state.rankingPoolLoading=false;});
+    }
   }
   function renderAumHistory(rows, coverage) {
     const body=$("#aum-history-body");
