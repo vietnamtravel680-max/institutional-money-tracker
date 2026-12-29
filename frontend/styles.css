@@ -245,7 +245,7 @@ th{font-size:10px;letter-spacing:.35px}
 .global-search-type.fund{color:#08765f;background:#e6f6f1}
 .global-search-message{padding:16px 10px;color:var(--muted);font-size:10px}
 .global-search-field:focus-within{border-color:#9bb9e5;box-shadow:0 0 0 3px #3978d715}
-@media(max-width:1100px){.topbar{gap:13px}.topbar nav{gap:10px}.topbar nav a{font-size:10px}.global-search{flex-basis:205px;min-width:165px}}
+@media(max-width:1300px){.topbar{gap:12px;padding-left:24px;padding-right:24px}.topbar nav{gap:10px}.topbar nav a{font-size:10px}.global-search{flex-basis:200px;min-width:160px}.market-tag{display:none}}
 @media(max-width:850px){
   .topbar{height:auto;min-height:76px;flex-wrap:wrap;gap:10px;padding-top:11px;padding-bottom:11px}
   .brand{order:1}.mobile-menu-toggle{order:2;margin-left:auto}
