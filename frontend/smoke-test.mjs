@@ -207,6 +207,16 @@ try {
   }));
   if(rankingHistoryMetrics.rows<90 || rankingHistoryMetrics.exitRows!==Number(rankingHistoryMetrics.summary[1]) || !/2026-12-29 vs 2026-12-28/.test(rankingHistoryMetrics.meta))
     throw new Error("Daily Top 100 ranking history did not load the latest two snapshots: "+JSON.stringify(rankingHistoryMetrics));
+  await page.locator("#compare-fund-overlap").click();
+  await page.waitForFunction(()=>document.querySelectorAll("#fund-overlap-body tr[data-isin]").length>=5,
+    undefined,{timeout:60000});
+  const fundOverlapMetrics=await page.evaluate(()=>({
+    rows:document.querySelectorAll("#fund-overlap-body tr[data-isin]").length,
+    month:document.querySelector("#fund-overlap-month")?.textContent?.trim()||"",
+    summary:Array.from(document.querySelectorAll("#fund-overlap-summary strong")).map(x=>x.textContent)
+  }));
+  if(fundOverlapMetrics.rows<5 || !/2026-11-30/.test(fundOverlapMetrics.month) || Number(fundOverlapMetrics.summary[0])<5)
+    throw new Error("Mutual-fund overlap comparison did not render valid shared holdings: "+JSON.stringify(fundOverlapMetrics));
   const firstFund=page.locator("#top-funds-body tr[data-fund-id]").first();
   await firstFund.waitFor({state:"visible",timeout:30000});
   await firstFund.click();
@@ -434,7 +444,7 @@ try {
   if(mobileOverflow) throw new Error("Mobile page has horizontal viewport overflow.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-10");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-11");
   console.log("MOBILE_SEARCH_METRICS",JSON.stringify(mobileSearchMetrics));
   console.log("TABLET_LAYOUT_METRICS",JSON.stringify(tabletLayout));
   console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
@@ -448,6 +458,7 @@ try {
   console.log("STOCK_CSV",stockCsv.suggestedFilename());
   console.log("FUND_METRICS",JSON.stringify(fundMetrics));
   console.log("TOP100_RANKING_HISTORY",JSON.stringify(rankingHistoryMetrics));
+  console.log("FUND_OVERLAP_METRICS",JSON.stringify(fundOverlapMetrics));
   console.log("SCREEN_ROWS",screenRows);
   console.log("FII_INCREASED_SCREEN_ROWS",fiiBuyRows);
   console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
