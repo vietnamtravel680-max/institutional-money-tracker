@@ -329,10 +329,10 @@
     const from=getRangeCutoff(state.stockRange);
     const exposurePath="rpc/get_stock_fund_exposure?p_isin="+encodeURIComponent(security.isin)+(from?"&p_from="+encodeURIComponent(from):"");
     const changePath="rpc/get_stock_fund_change_history?p_isin="+encodeURIComponent(security.isin)+(from?"&p_from="+encodeURIComponent(from):"");
-    const [exposure,changeHistory,latestChanges]=await Promise.all([
-      getAll(exposurePath),getAll(changePath),
-      getAll("rpc/get_stock_fund_latest_changes?p_isin="+encodeURIComponent(security.isin))
-    ]);
+    // Keep heavier stock-level RPCs sequential to reduce statement-timeout risk under load.
+    const exposure=await getAll(exposurePath);
+    const changeHistory=await getAll(changePath);
+    const latestChanges=await getAll("rpc/get_stock_fund_latest_changes?p_isin="+encodeURIComponent(security.isin));
     if(exposure.length){
       const dates=exposure.map(x=>x.report_month).sort();
       const byDate=new Map(exposure.map(x=>[x.report_month,x]));
