@@ -272,3 +272,15 @@ th{font-size:10px;letter-spacing:.35px}
 @media(max-width:560px){.ranking-movement-kpis{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}.ranking-movement-kpis strong{font-size:19px}}
 
 #ranking-history-body tr.ranking-exited-row{background:#fff8f8}#ranking-history-body tr.ranking-exited-row td{color:#9f4e56}
+
+@media(max-width:1024px){
+  .mobile-menu-toggle{display:inline-flex}
+  .topbar{height:auto;min-height:76px;flex-wrap:wrap;gap:10px;padding:11px 24px}
+  .topbar nav{display:none}
+  .brand{order:1}
+  .mobile-menu-toggle{order:2;margin-left:auto}
+  .global-search{order:3;flex:1 1 100%;min-width:0;max-width:none}
+  .header-right{order:4;margin-left:auto}
+  .topbar.menu-open #primary-nav{display:grid!important;position:absolute;top:calc(100% + 4px);left:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 35px rgba(31,54,82,.16);z-index:40}
+  .topbar.menu-open #primary-nav a{padding:10px 9px;border-radius:7px;font-size:12px}
+}
