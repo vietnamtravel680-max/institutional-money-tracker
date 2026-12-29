@@ -1,0 +1,8 @@
+name = "institutional-money-archive-api"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "ARCHIVE_BUCKET"
+bucket_name = "institutional-money-archive"
