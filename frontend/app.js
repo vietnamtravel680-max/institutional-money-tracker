@@ -1074,7 +1074,7 @@
         needOwnership?getAll("rpc/get_latest_stock_ownership"):Promise.resolve([]),
         needChanges?getAll("rpc/get_stock_ownership_changes"):Promise.resolve([]),
         needFlows?getAll("institutional_flows?select=flow_date,investor_type,market_segment,buy_value_inr_cr,sell_value_inr_cr,net_value_inr_cr,source_url&order=flow_date.asc"):Promise.resolve([]),
-        needPortfolio?getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
+        (needPortfolio||isFunds)?getJson("portfolio_snapshots?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
         needPortfolio?getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
         needPortfolio?getAll("rpc/get_top100_holdings_periods"):Promise.resolve([]),
         needPortfolio?getAll("rpc/get_top100_changes_periods"):Promise.resolve([]),
@@ -1085,6 +1085,7 @@
         needDataHealth?getJson("rpc/get_data_health_summary").catch(err=>{console.error("Data-health RPC failed:",err);return [];}):Promise.resolve([])
       ]);
 
+      if(isFunds)state.portfolioHoldingsPeriods=latestPortfolio||[];
       if(needSecurities){
         state.securities=securities.filter(s=>s.isin);
         state.securityByIsin.clear();
