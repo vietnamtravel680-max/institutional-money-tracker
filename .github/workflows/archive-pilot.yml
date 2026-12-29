@@ -1,0 +1,92 @@
+name: Historical archive pilot (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: Historical table to export
+        required: true
+        type: choice
+        options:
+          - portfolio_snapshots
+          - fund_holding_changes
+          - scheme_aum_history
+          - scheme_nav_history
+        default: portfolio_snapshots
+      period:
+        description: "Exact report date (YYYY-MM-DD); NAV uses year (YYYY)"
+        required: true
+        default: "2026-11-30"
+        type: string
+      upload_to_r2:
+        description: "Upload validated files to private R2 bucket (requires R2 secrets)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  export-pilot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install exporter dependency
+        run: python -m pip install --disable-pip-version-check requests==2.34.2
+
+      - name: Export and validate selected partition (read-only)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python pipeline/archive_export.py \
+            --dataset "${{ inputs.dataset }}" \
+            --period "${{ inputs.period }}" \
+            --output-dir archive-export
+
+      - name: Upload immutable archive object and manifest to R2
+        if: ${{ inputs.upload_to_r2 }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          DATASET: ${{ inputs.dataset }}
+          PERIOD: ${{ inputs.period }}
+        run: |
+          set -euo pipefail
+          : "${SUPABASE_URL:?}" 2>/dev/null || true
+          test -n "$AWS_ACCESS_KEY_ID" || (echo "Missing R2_ACCESS_KEY_ID secret" && exit 1)
+          test -n "$AWS_SECRET_ACCESS_KEY" || (echo "Missing R2_SECRET_ACCESS_KEY secret" && exit 1)
+          test -n "$R2_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID secret" && exit 1)
+          test -n "$R2_BUCKET_NAME" || (echo "Missing R2_BUCKET_NAME secret" && exit 1)
+          python -m pip install --disable-pip-version-check awscli
+          PARTITION="$PERIOD"
+          if [ "$DATASET" = "scheme_nav_history" ]; then PARTITION="$PERIOD"; fi
+          LOCAL_DIR="archive-export/$DATASET/$PARTITION"
+          FILE="$(find "$LOCAL_DIR" -maxdepth 1 -name 'part-*.csv.gz' -print -quit)"
+          test -n "$FILE"
+          SHA="$(sha256sum "$FILE" | cut -d' ' -f1)"
+          KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/$(basename "$FILE")"
+          ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          aws --endpoint-url "$ENDPOINT" s3 cp "$FILE" "s3://$R2_BUCKET_NAME/$KEY" --only-show-errors
+          aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/manifest.json" "s3://$R2_BUCKET_NAME/archive/v1/pilot/$DATASET/partition=$PARTITION/manifest.json" --only-show-errors
+          aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$KEY" >/dev/null
+          echo "R2 upload and object existence check passed: $KEY"
+
+      - name: Preserve validated export as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-pilot-${{ inputs.dataset }}-${{ inputs.period }}
+          path: archive-export/
+          if-no-files-found: error
+          retention-days: 14
