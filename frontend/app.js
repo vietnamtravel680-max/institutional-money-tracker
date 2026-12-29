@@ -1058,7 +1058,7 @@
     const input=$("#global-search-input"),panel=$("#global-search-results");
     if(!input||!panel)return;
     let debounce=null,controller=null,activeIndex=-1;
-    const close=()=>{panel.hidden=true;panel.replaceChildren();input.setAttribute("aria-expanded","false");activeIndex=-1;};
+    const close=()=>{if(controller){controller.abort();controller=null;}panel.hidden=true;panel.replaceChildren();input.setAttribute("aria-expanded","false");activeIndex=-1;};
     const open=()=>{panel.hidden=false;input.setAttribute("aria-expanded","true");};
     const safeQuery=value=>String(value||"").normalize("NFKC").replace(/[^\p{L}\p{N} ]/gu," ").trim().replace(/\s+/g," ").slice(0,70);
     const addGroup=(label,items,type)=>{
