@@ -119,6 +119,8 @@ The upload workflow now writes immutable data and manifest objects with SHA-256 
 
 Offline worker tests cover archive retrieval, manifest retrieval, invalid datasets/partitions, missing pointers and path-escape rejection.
 
+For the exact Cloudflare bucket, GitHub secret and manual workflow steps, see [the R2 pilot setup checklist](r2-setup-checklist.md). Credentials should be stored only as GitHub Actions secrets and must never be sent in chat or committed to the repository.
+
 ## Implementation prerequisites
 
 - Cloudflare R2 bucket and credentials configured as GitHub Actions secrets and Worker secrets by the project owner.
