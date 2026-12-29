@@ -78,7 +78,8 @@ jobs:
           KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/$(basename "$FILE")"
           ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
           aws --endpoint-url "$ENDPOINT" s3 cp "$FILE" "s3://$R2_BUCKET_NAME/$KEY" --only-show-errors
-          MANIFEST_KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/manifest.json"
+          MANIFEST_SHA="$(sha256sum "$LOCAL_DIR/manifest.json" | cut -d" " -f1)"
+          MANIFEST_KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/manifest-sha256=$MANIFEST_SHA/manifest.json"
           aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/manifest.json" "s3://$R2_BUCKET_NAME/$MANIFEST_KEY" --only-show-errors
           aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$KEY" >/dev/null
           aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$MANIFEST_KEY" >/dev/null
