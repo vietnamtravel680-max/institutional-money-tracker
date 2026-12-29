@@ -557,7 +557,13 @@
         const tr=document.createElement("tr");
         const values=[item.a.name,pct(item.a.weight),pct(item.b.weight),item.a.value==null?"—":fmt(item.a.value/1e7,2),item.b.value==null?"—":fmt(item.b.value/1e7,2),item.a.weight==null||item.b.weight==null?"—":pp(item.a.weight-item.b.weight)];
         values.forEach((value,index)=>{
-          const td=document.createElement("td");td.textContent=String(value);
+          const td=document.createElement("td");
+          if(index===0){
+            const security=state.securityByIsin.get(item.a.isin);
+            if(security){
+              const link=document.createElement("a");link.href="/stocks/?symbol="+encodeURIComponent(security.nse_symbol||security.isin);link.textContent=String(value);td.append(link);
+            }else td.textContent=String(value);
+          }else td.textContent=String(value);
           if(index===5)td.className=item.a.weight>item.b.weight?"positive":item.a.weight<item.b.weight?"negative":"";
           tr.append(td);
         });
