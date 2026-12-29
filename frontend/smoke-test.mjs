@@ -347,6 +347,13 @@ try {
     throw new Error("Historical AMC coverage explanation is missing or misleading: "+explanationText);
   await holdingsCoverageRow.click();
   if(await gapExplanation.count()!==0)throw new Error("Historical AMC coverage explanation did not collapse on second click.");
+  if(await holdingsCoverageRow.getAttribute("role")!=="button" || await holdingsCoverageRow.getAttribute("tabindex")!=="0")
+    throw new Error("Historical coverage row is not keyboard accessible.");
+  await holdingsCoverageRow.focus();
+  await page.keyboard.press("Enter");
+  if(await gapExplanation.count()!==1)throw new Error("Enter key did not open historical coverage explanation.");
+  await page.keyboard.press("Space");
+  if(await gapExplanation.count()!==0)throw new Error("Space key did not close historical coverage explanation.");
   const changesCoverageRow=page.locator("#data-health-body tr").filter({hasText:"Monthly fund holding changes"}).first();
   await changesCoverageRow.click();
   if(await page.locator("#data-health-body .health-explanation-row").count()!==1)
@@ -362,7 +369,7 @@ try {
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
 
-  console.log("SMOKE_TEST_VERSION","2026-12-29-02");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-03");
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
   console.log("STOCK_COMPARE_ROWS",compareRows);
