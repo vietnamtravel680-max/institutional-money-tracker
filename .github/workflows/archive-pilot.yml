@@ -78,8 +78,10 @@ jobs:
           KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/$(basename "$FILE")"
           ENDPOINT="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
           aws --endpoint-url "$ENDPOINT" s3 cp "$FILE" "s3://$R2_BUCKET_NAME/$KEY" --only-show-errors
-          aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/manifest.json" "s3://$R2_BUCKET_NAME/archive/v1/pilot/$DATASET/partition=$PARTITION/manifest.json" --only-show-errors
+          MANIFEST_KEY="archive/v1/pilot/$DATASET/partition=$PARTITION/sha256=$SHA/manifest.json"
+          aws --endpoint-url "$ENDPOINT" s3 cp "$LOCAL_DIR/manifest.json" "s3://$R2_BUCKET_NAME/$MANIFEST_KEY" --only-show-errors
           aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$KEY" >/dev/null
+          aws --endpoint-url "$ENDPOINT" s3api head-object --bucket "$R2_BUCKET_NAME" --key "$MANIFEST_KEY" >/dev/null
           echo "R2 upload and object existence check passed: $KEY"
 
       - name: Preserve validated export as workflow artifact
