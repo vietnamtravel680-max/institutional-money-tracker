@@ -389,9 +389,31 @@ try {
   await mobileToggle.click();
   const mobileExpanded=await mobileToggle.getAttribute("aria-expanded");
   if(mobileExpanded!=="true") throw new Error("Mobile navigation menu did not open.");
+  const mobileNavVisible=await page.locator('#primary-nav a[href="/funds/"]').isVisible();
+  if(!mobileNavVisible) throw new Error("Mobile navigation links are not visible after opening the menu.");
+  await mobileToggle.click();
+  const mobileSearch=page.locator("#global-search-input");
+  if(!(await mobileSearch.isVisible())) throw new Error("Universal search is not visible on mobile.");
+  await mobileSearch.fill("HDFC");
+  await page.waitForFunction(()=>document.querySelectorAll("#global-search-results a.global-search-result").length>=4,
+    undefined,{timeout:30000});
+  const mobileSearchMetrics=await page.evaluate(()=>({
+    stockResults:document.querySelectorAll('#global-search-results a[href^="/stocks/"]').length,
+    fundResults:document.querySelectorAll('#global-search-results a[href^="/funds/"]').length,
+    searchWidth:Math.round(document.querySelector(".global-search")?.getBoundingClientRect().width||0),
+    viewportWidth:window.innerWidth
+  }));
+  if(mobileSearchMetrics.stockResults<2||mobileSearchMetrics.fundResults<1||mobileSearchMetrics.searchWidth<250)
+    throw new Error("Mobile universal search failed: "+JSON.stringify(mobileSearchMetrics));
+  await page.keyboard.press("Escape");
+  if(await page.locator("#global-search-results").isVisible())
+    throw new Error("Escape did not dismiss mobile search results.");
+  const mobileOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2);
+  if(mobileOverflow) throw new Error("Mobile page has horizontal viewport overflow.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-05");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-06");
+  console.log("MOBILE_SEARCH_METRICS",JSON.stringify(mobileSearchMetrics));
   console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
