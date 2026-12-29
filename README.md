@@ -39,7 +39,7 @@ NAV is daily, AUM is quarterly, mutual-fund portfolios are monthly (debt schemes
 
 ## Archive migration status
 
-A manual, read-only historical archive exporter is available at `pipeline/archive_export.py`. It exports one selected partition to compressed CSV, validates row count and SHA-256, and writes a manifest. Its GitHub Actions workflow does not upload to R2 unless explicitly enabled. A read-only R2 Worker is implemented under `workers/archive-api/`; it validates pointers/manifests and streams immutable archive objects. No production rows are deleted or moved, the Worker is not yet deployed, and the frontend does not yet depend on R2. Offline tests cover the exporter and Worker. An R2 bucket plus R2 S3 credentials and Cloudflare deployment credentials are still required before the upload/retrieval pilot can be validated.
+A manual, read-only historical archive exporter is available at `pipeline/archive_export.py`. It exports one selected partition to compressed CSV, validates row count and SHA-256, and writes a manifest. Its GitHub Actions workflow does not upload to R2 unless explicitly enabled. A read-only R2 Worker is implemented under `workers/archive-api/`; it validates pointers/manifests and streams immutable archive objects. No production rows are deleted or moved, the Worker is not yet deployed, and the frontend does not yet depend on R2. Offline tests cover the exporter and Worker. An R2 bucket plus R2 S3 credentials and Cloudflare deployment credentials are still required before the upload/retrieval pilot can be validated. The exact setup steps are documented in [the R2 pilot checklist](docs/architecture/r2-setup-checklist.md).
 
 ## Quality checks
 
