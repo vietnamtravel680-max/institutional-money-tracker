@@ -252,6 +252,9 @@ th{font-size:10px;letter-spacing:.35px}
   .global-search{order:3;flex:1 1 100%;min-width:0;max-width:none}
   .header-right{order:4;margin-left:auto}
   .topbar:not(.menu-open) #primary-nav{display:none}
-  .topbar.menu-open #primary-nav{display:grid!important;position:absolute;top:61px;left:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 35px rgba(31,54,82,.16);z-index:40}
+  .topbar.menu-open #primary-nav{display:grid!important;position:absolute;top:calc(100% + 4px);left:12px;right:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 35px rgba(31,54,82,.16);z-index:40}
 }
 @media(max-width:420px){.header-right .market-tag{display:none}.global-search-field kbd{display:none}}
+
+.global-search-results a:focus-visible,.global-search-field input:focus-visible{outline:2px solid #3978d7;outline-offset:2px}
+@media(max-width:850px){.topbar.menu-open #primary-nav{top:calc(100% + 4px)}}
