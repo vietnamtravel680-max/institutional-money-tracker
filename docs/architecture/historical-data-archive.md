@@ -29,7 +29,7 @@ The four largest tables are approximately 448.6 MB combined using decimal MB. Ca
 - rankings, data-health cache and compact analytical aggregates
 - any tables/functions required by existing public RPCs until their consumers are migrated
 
-Do not move a table until all dependent views, functions, policies, foreign keys and frontend/API consumers have been mapped.
+Live audit update (2026-12-29): the current foreign-key query returned no FK constraints involving these four candidate tables, and the current view scan returned no dependent public views. This does not rule out dependencies in SQL functions, policies, triggers, scheduled jobs or application code; those still require inventory before any read-path switch. The current pg_stat_user_indexes snapshot showed scans against every listed index, so no index has been proposed for removal.
 
 ## Archive candidates
 
@@ -100,6 +100,10 @@ Never publish a partition as ready until its checksum and row-level validation p
 - Do not describe month-to-month portfolio changes as transaction-level buys/sells.
 - Preserve source URLs and parser versions.
 - Keep current API responses backward-compatible until each frontend consumer is deliberately migrated.
+
+## Pilot exporter
+
+`pipeline/archive_export.py` exports one explicitly selected date partition (or one NAV calendar year) through the Supabase REST API. It writes deterministic gzip-compressed CSV, validates decompression and row count, and creates a SHA-256 checksum plus JSON manifest. It is read-only and never updates or deletes source rows. The manual workflow `.github/workflows/archive-pilot.yml` defaults to no R2 upload; R2 upload must be explicitly enabled at dispatch and requires the four `R2_*`/Cloudflare secrets listed in that workflow.
 
 ## Implementation prerequisites
 
