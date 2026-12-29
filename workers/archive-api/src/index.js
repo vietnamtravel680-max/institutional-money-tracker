@@ -97,7 +97,9 @@ export default {
     if (manifest.dataset !== dataset || manifest.partition !== partition ||
         manifest.sha256 !== pointer.sha256 || !Number.isInteger(manifest.row_count) ||
         manifest.row_count < 1 || !Number.isInteger(manifest.file_bytes) ||
-        manifest.file_bytes < 1) {
+        manifest.file_bytes < 1 || manifest.compression !== "gzip" ||
+        manifest.validation?.source_rows_modified !== false ||
+        manifest.validation?.source_rows_deleted !== false) {
       return jsonResponse({ error: "Archive manifest failed validation" }, 502, origin);
     }
 
