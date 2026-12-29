@@ -103,7 +103,9 @@ Never publish a partition as ready until its checksum and row-level validation p
 
 ## Pilot exporter
 
-`pipeline/archive_export.py` exports one explicitly selected date partition (or one NAV calendar year) through the Supabase REST API. It writes deterministic gzip-compressed CSV, validates decompression and row count, and creates a SHA-256 checksum plus JSON manifest. It is read-only and never updates or deletes source rows. The manual workflow `.github/workflows/archive-pilot.yml` defaults to no R2 upload; R2 upload must be explicitly enabled at dispatch and requires the four `R2_*`/Cloudflare secrets listed in that workflow.
+`pipeline/archive_export.py` exports one explicitly selected date partition (or one NAV calendar year) through the Supabase REST API. It writes deterministic gzip-compressed CSV, validates decompression and row count, and creates a SHA-256 checksum plus JSON manifest. It is read-only and never updates or deletes source rows. The manual workflow `.github/workflows/archive-pilot.yml` defaults to no R2 upload; R2 upload must be explicitly enabled at dispatch and requires `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_ACCOUNT_ID` and `R2_BUCKET_NAME` secrets. Both archive object and manifest keys include the checksum to prevent silent replacement.
+
+The selected initial pilot partition has been checked against live SQL counts: November 2026 `portfolio_snapshots` contains 7,530 rows across 100 funds; November 2026 `fund_holding_changes` contains 7,126 rows across 98 funds. September 2026 `scheme_aum_history` contains 8,583 rows across 8,583 scheme codes. These are source-side reconciliation baselines, not yet completed exports.
 
 ## Implementation prerequisites
 
