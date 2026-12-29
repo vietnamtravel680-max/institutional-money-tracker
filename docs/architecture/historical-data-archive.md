@@ -1,0 +1,111 @@
+# Historical data archive architecture
+
+Status: design and implementation specification only. No production rows are moved or deleted by this document.
+
+## Objective
+
+Keep Supabase as the operational PostgreSQL database while placing bulky, read-mostly historical series in Cloudflare R2. Preserve the full available history and keep the current public dashboard working throughout migration.
+
+## Verified source tables
+
+The following figures are from the live database's `pg_total_relation_size` audit (table heap plus indexes); they are approximate and will change as ingestion continues.
+
+| Table | Approx. total size | Approx. heap | Approx. indexes | Rows (catalog estimate) |
+|---|---:|---:|---:|---:|
+| scheme_nav_history | 141.9 MB | 92.1 MB | 49.7 MB | 387,831 |
+| portfolio_snapshots | 121.2 MB | 72.8 MB | 48.4 MB | 243,767 |
+| fund_holding_changes | 120.1 MB | 68.8 MB | 51.3 MB | 220,557 |
+| scheme_aum_history | 65.5 MB | 35.4 MB | 30.0 MB | 95,200 |
+| shareholding_disclosures | 22.1 MB | 10.8 MB | 11.2 MB | 50,643 |
+
+The four largest tables are approximately 448.6 MB combined using decimal MB. Catalog row estimates may differ from exact API counts. Re-run the audit immediately before any migration.
+
+## Keep in Supabase
+
+- funds and securities master records
+- scheme_nav_latest
+- current/latest portfolio and holding-change periods
+- latest stock ownership and market-wide flows
+- rankings, data-health cache and compact analytical aggregates
+- any tables/functions required by existing public RPCs until their consumers are migrated
+
+Do not move a table until all dependent views, functions, policies, foreign keys and frontend/API consumers have been mapped.
+
+## Archive candidates
+
+1. `scheme_nav_history`: partition by scheme-code prefix and calendar year, or by year/month if file sizes require it.
+2. `portfolio_snapshots`: partition by report month; preserve fund UUID, ISIN, raw security name, quantity, INR market value, portfolio weight, source URL, retrieval timestamp and parser version.
+3. `fund_holding_changes`: partition by report month; preserve previous/current period, fund UUID, ISIN, quantities, values, change type and corporate-action review flag.
+4. `scheme_aum_history`: partition by report year or report period; preserve all source and scheme metadata.
+
+Use Parquet with Zstandard compression for bulk analytical partitions. Publish a small JSON manifest and, where browser access requires it, compact JSON lookup indexes for common stock/fund/month queries. Do not load whole Parquet files into the browser.
+
+## Object layout
+
+```
+archive/v1/nav/year=YYYY/part-....parquet
+archive/v1/portfolio_snapshots/report_month=YYYY-MM/part-....parquet
+archive/v1/fund_holding_changes/report_month=YYYY-MM/part-....parquet
+archive/v1/scheme_aum/report_year=YYYY/part-....parquet
+archive/v1/manifests/<dataset>.json
+archive/v1/checksums/<dataset>/<partition>.sha256
+```
+
+Object keys are immutable and versioned. A new export must never silently overwrite a previously verified object.
+
+## Manifest contract
+
+Each partition manifest must include:
+- schema_version and archive_version
+- dataset and partition key
+- source table and source reporting period
+- exported_at timestamp
+- row_count and distinct entity count
+- min/max business dates
+- byte size, compression and content type
+- SHA-256 checksum
+- source database snapshot/export watermark
+- validation status and validation timestamp
+
+Never publish a partition as ready until its checksum and row-level validation pass.
+
+## Retrieval architecture
+
+- Keep current-period and common dashboard queries in Supabase.
+- Add a server-side Cloudflare Worker read API for archive lookups.
+- Worker accepts allow-listed dataset, entity identifier and period parameters only.
+- Worker resolves those parameters through the manifest/index and returns only the requested entity/period slice.
+- Cache immutable archive responses aggressively; cache manifests briefly.
+- Never expose Supabase service-role credentials or R2 write credentials to the browser.
+- Keep archive objects private unless a deliberate public-read design is reviewed; prefer Worker-mediated reads initially.
+
+## Safe migration sequence
+
+1. Inventory every table, index, constraint, policy, view, RPC/function and frontend query touching a candidate table.
+2. Capture a recoverable backup and record the source database snapshot/watermark.
+3. Export one small pilot partition without changing production reads.
+4. Verify schema, exact row count, distinct keys, null distributions, date bounds, numeric totals and SHA-256.
+5. Read the same pilot partition through a staging Worker and compare results with Supabase.
+6. Add dual-read comparison telemetry; keep Supabase as the source of truth.
+7. Switch one historical endpoint at a time behind a feature flag, with immediate fallback to Supabase.
+8. Observe production results and performance before expanding to additional partitions.
+9. Only after every consumer is migrated and a restore test succeeds, consider deleting archived rows in small, bounded batches.
+10. Keep a documented rollback window and do not remove the final verified backup.
+
+## Critical constraints
+
+- Do not delete or truncate production data as part of initial implementation.
+- Do not remove foreign keys or change public RPC grants casually.
+- Preserve all existing historical records, including gaps; do not zero-fill missing fund-months.
+- Do not describe month-to-month portfolio changes as transaction-level buys/sells.
+- Preserve source URLs and parser versions.
+- Keep current API responses backward-compatible until each frontend consumer is deliberately migrated.
+
+## Implementation prerequisites
+
+- Cloudflare R2 bucket and credentials configured as GitHub Actions secrets and Worker secrets by the project owner.
+- Cloudflare Worker deployment target and routing reviewed.
+- Python Parquet tooling pinned in the pipeline lockfile.
+- Backup and restore test completed.
+- Pilot export and validation workflow passing.
+- No storage cleanup until all prerequisites and rollback tests pass.
