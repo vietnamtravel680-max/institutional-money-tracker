@@ -495,6 +495,84 @@
       $("#ranking-history-meta").textContent="History unavailable";
     }
   }
+  function renderFundOverlapOptions() {
+    const a=$("#overlap-fund-a"),b=$("#overlap-fund-b");
+    if(!a||!b)return;
+    [a,b].forEach(select=>{
+      select.replaceChildren();
+      state.allTopFunds.forEach(fund=>{
+        const option=document.createElement("option");
+        option.value=fund.id;
+        option.textContent=(fund.scheme_name||fund.scheme_code)+" · "+(fund.amc_name||"");
+        select.append(option);
+      });
+    });
+    if(state.allTopFunds.length>1)b.value=state.allTopFunds[1].id;
+  }
+  async function compareFundOverlap() {
+    const body=$("#fund-overlap-body"),button=$("#compare-fund-overlap");
+    if(!body)return;
+    const fundA=state.allTopFunds.find(f=>f.id===$("#overlap-fund-a")?.value);
+    const fundB=state.allTopFunds.find(f=>f.id===$("#overlap-fund-b")?.value);
+    if(!fundA||!fundB||fundA.id===fundB.id){
+      body.innerHTML='<tr><td colspan="6" class="empty-cell">Select two different funds to compare.</td></tr>';
+      return;
+    }
+    const month=state.portfolioHoldingsPeriods[0]?.report_month;
+    if(!month){
+      body.innerHTML='<tr><td colspan="6" class="empty-cell">No monthly portfolio snapshot period is currently available.</td></tr>';
+      return;
+    }
+    if(button){button.disabled=true;button.textContent="Comparing…";}
+    body.innerHTML='<tr><td colspan="6" class="empty-cell">Loading both disclosed portfolios…</td></tr>';
+    try{
+      const path="portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct&fund_id=in.("+fundA.id+","+fundB.id+")&report_month=eq."+encodeURIComponent(month)+"&order=market_value_inr.desc";
+      const rows=await getAll(path);
+      const maps=new Map([[fundA.id,new Map()],[fundB.id,new Map()]]);
+      rows.forEach(row=>{
+        if(!row.isin||!maps.has(row.fund_id))return;
+        const map=maps.get(row.fund_id),prior=map.get(row.isin)||{isin:row.isin,name:row.security_name_raw||row.isin,value:0,weight:0};
+        prior.value+=Number(row.market_value_inr)||0;
+        prior.weight+=Number(row.portfolio_weight_pct)||0;
+        map.set(row.isin,prior);
+      });
+      const a=maps.get(fundA.id),b=maps.get(fundB.id);
+      if(!a.size||!b.size)throw new Error("One or both funds do not have a disclosed portfolio for "+month+".");
+      const shared=[...a.keys()].filter(isin=>b.has(isin)).map(isin=>({a:a.get(isin),b:b.get(isin)}));
+      const sharedWeight=shared.reduce((sum,x)=>sum+Math.min(x.a.weight,x.b.weight),0);
+      const aOnly=[...a.keys()].filter(isin=>!b.has(isin)).length;
+      const bOnly=[...b.keys()].filter(isin=>!a.has(isin)).length;
+      const summary=$("#fund-overlap-summary");
+      if(summary){
+        const values=[["Shared securities",shared.length],["Shared weight",fmt(sharedWeight,2)+"%"],["Fund A only",aOnly],["Fund B only",bOnly]];
+        summary.replaceChildren();
+        values.forEach(([label,value])=>{
+          const item=document.createElement("div"),name=document.createElement("span"),number=document.createElement("strong");
+          name.textContent=label;number.textContent=String(value);item.append(name,number);summary.append(item);
+        });
+      }
+      body.replaceChildren();
+      shared.sort((x,y)=>Math.min(y.a.value,y.b.value)-Math.min(x.a.value,x.b.value)).slice(0,25).forEach(item=>{
+        const tr=document.createElement("tr");
+        const values=[item.a.name,pct(item.a.weight),pct(item.b.weight),fmt(item.a.value/1e7,2),fmt(item.b.value/1e7,2),pp(item.a.weight-item.b.weight)];
+        values.forEach((value,index)=>{
+          const td=document.createElement("td");td.textContent=String(value);
+          if(index===5)td.className=item.a.weight>item.b.weight?"positive":item.a.weight<item.b.weight?"negative":"";
+          tr.append(td);
+        });
+        tr.dataset.isin=item.a.isin;body.append(tr);
+      });
+      if(!shared.length)body.innerHTML='<tr><td colspan="6" class="empty-cell">No common ISIN-mapped holdings were found in these two portfolios.</td></tr>';
+      $("#fund-overlap-month").textContent="Report month · "+month;
+      $("#fund-overlap-note").textContent=fundA.scheme_name+" vs "+fundB.scheme_name+" · "+a.size+" mapped holdings in Fund A, "+b.size+" in Fund B. Shared-weight overlap sums the lower disclosed weight for each common ISIN; it does not measure future return correlation.";
+    }catch(error){
+      console.error("Fund portfolio overlap failed:",error);
+      body.innerHTML='<tr><td colspan="6" class="empty-cell">Portfolio comparison unavailable: '+String(error.message||error)+'</td></tr>';
+      $("#fund-overlap-month").textContent="Comparison unavailable";
+    }finally{
+      if(button){button.disabled=false;button.textContent="Compare portfolios";}
+    }
+  }
   function renderFunds(items) {
     const body=$("#top-funds-body");body.replaceChildren();
     if(!items.length){emptyRow(body,7,"No funds currently meet all ranking data requirements.");return;}
@@ -1014,7 +1092,7 @@
 
       if(needFunds){
         state.topFunds=funds;state.allTopFunds=funds;
-        if(isFunds){renderFunds(funds);renderFundDirectory();}
+        if(isFunds){renderFunds(funds);renderFundDirectory();renderFundOverlapOptions();}
       }
       if(isFunds){
         await loadRankingMovement();
@@ -1325,6 +1403,7 @@
   $("#scheme-prev")?.addEventListener("click",()=>{state.navPage=Math.max(0,state.navPage-1);renderNav();});
   $("#scheme-next")?.addEventListener("click",()=>{state.navPage++;renderNav();});
 
+  $("#compare-fund-overlap")?.addEventListener("click",compareFundOverlap);
   $("#fund-open")?.addEventListener("click",()=>{const f=resolveFund($("#fund-search").value);if(f)loadFundDetail(f);else $("#selected-fund-meta").textContent="No matching current Top 100 scheme found.";});
   $("#fund-search")?.addEventListener("keydown",e=>{if(e.key==="Enter")$("#fund-open").click();});
   $("#fund-search")?.addEventListener("change",()=>{const f=resolveFund($("#fund-search").value);if(f)loadFundDetail(f);});
