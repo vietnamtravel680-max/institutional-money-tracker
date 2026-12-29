@@ -1134,6 +1134,7 @@
       if(event.key==="ArrowUp"&&options.length){event.preventDefault();activeIndex=Math.max(0,activeIndex-1);options.forEach((x,i)=>x.classList.toggle("active",i===activeIndex));options[activeIndex].scrollIntoView({block:"nearest"});}
       if(event.key==="Enter"&&options.length){event.preventDefault();options[Math.max(0,activeIndex)].click();}
     });
+    document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();input.focus();input.select();}});
     input.addEventListener("focus",()=>{if(panel.children.length)open();});
     document.addEventListener("click",event=>{if(!event.target.closest(".global-search"))close();});
   }
