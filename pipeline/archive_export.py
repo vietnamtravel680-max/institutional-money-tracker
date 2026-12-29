@@ -1,6 +1,7 @@
-"""Create a validated, read-only Supabase historical archive export.
+"""Create a validated, read-only local export of a Supabase historical partition.
 
-The exporter never updates or deletes source rows. It defaults to a dry run.
+The exporter never updates or deletes source rows. R2 upload is a separate,
+explicitly enabled workflow step.
 """
 from __future__ import annotations
 
@@ -53,14 +54,13 @@ def parse_args():
     return parser.parse_args()
 
 
-def period_filter(dataset: str, period: str) -> tuple[str, str]:
-    column = DATASETS[dataset]["filter"]
+def validate_period(dataset: str, period: str) -> str:
     if dataset == "scheme_nav_history":
         if len(period) != 4 or not period.isdigit():
             raise ValueError("NAV period must be a four-digit year, e.g. 2026.")
-        return f"{column}=gte.{period}-01-01&{column}=lt.{int(period) + 1}-01-01", period
+        return period
     datetime.strptime(period, "%Y-%m-%d")
-    return f"{column}=eq.{period}", period
+    return period
 
 
 def main():
@@ -72,7 +72,7 @@ def main():
 
     # Use an explicit filter in the request URL. Keep the filter expression separate
     # from the order/range parameters so dates are URL-encoded safely.
-    _, partition = period_filter(args.dataset, args.period)
+    partition = validate_period(args.dataset, args.period)
     column = DATASETS[args.dataset]["filter"]
     if args.dataset == "scheme_nav_history":
         filter_params = {
