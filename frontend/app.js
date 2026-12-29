@@ -526,25 +526,26 @@
     if(button){button.disabled=true;button.textContent="Comparing…";}
     body.innerHTML='<tr><td colspan="6" class="empty-cell">Loading both disclosed portfolios…</td></tr>';
     try{
-      const path="portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct&fund_id=in.("+fundA.id+","+fundB.id+")&report_month=eq."+encodeURIComponent(month)+"&order=market_value_inr.desc";
+      const path="portfolio_snapshots?select=fund_id,isin,security_name_raw,market_value_inr,portfolio_weight_pct&fund_id=in.("+fundA.id+","+fundB.id+")&report_month=eq."+encodeURIComponent(month)+"&order=market_value_inr.desc,isin.asc";
       const rows=await getAll(path);
       const maps=new Map([[fundA.id,new Map()],[fundB.id,new Map()]]);
       rows.forEach(row=>{
         if(!row.isin||!maps.has(row.fund_id))return;
-        const map=maps.get(row.fund_id),prior=map.get(row.isin)||{isin:row.isin,name:row.security_name_raw||row.isin,value:0,weight:0};
-        prior.value+=Number(row.market_value_inr)||0;
-        prior.weight+=Number(row.portfolio_weight_pct)||0;
+        const map=maps.get(row.fund_id),prior=map.get(row.isin)||{isin:row.isin,name:row.security_name_raw||row.isin,value:null,weight:null};
+        if(row.market_value_inr!=null)prior.value=(prior.value??0)+Number(row.market_value_inr);
+        if(row.portfolio_weight_pct!=null)prior.weight=(prior.weight??0)+Number(row.portfolio_weight_pct);
         map.set(row.isin,prior);
       });
       const a=maps.get(fundA.id),b=maps.get(fundB.id);
       if(!a.size||!b.size)throw new Error("One or both funds do not have a disclosed portfolio for "+month+".");
       const shared=[...a.keys()].filter(isin=>b.has(isin)).map(isin=>({a:a.get(isin),b:b.get(isin)}));
-      const sharedWeight=shared.reduce((sum,x)=>sum+Math.min(x.a.weight,x.b.weight),0);
+      const weightsComplete=shared.every(x=>x.a.weight!=null&&x.b.weight!=null);
+      const sharedWeight=weightsComplete?shared.reduce((sum,x)=>sum+Math.min(x.a.weight,x.b.weight),0):null;
       const aOnly=[...a.keys()].filter(isin=>!b.has(isin)).length;
       const bOnly=[...b.keys()].filter(isin=>!a.has(isin)).length;
       const summary=$("#fund-overlap-summary");
       if(summary){
-        const values=[["Shared securities",shared.length],["Shared weight",fmt(sharedWeight,2)+"%"],["Fund A only",aOnly],["Fund B only",bOnly]];
+        const values=[["Shared securities",shared.length],["Shared weight",sharedWeight==null?"—":fmt(sharedWeight,2)+"%"],["Fund A only",aOnly],["Fund B only",bOnly]];
         summary.replaceChildren();
         values.forEach(([label,value])=>{
           const item=document.createElement("div"),name=document.createElement("span"),number=document.createElement("strong");
@@ -552,9 +553,9 @@
         });
       }
       body.replaceChildren();
-      shared.sort((x,y)=>Math.min(y.a.value,y.b.value)-Math.min(x.a.value,x.b.value)).slice(0,25).forEach(item=>{
+      shared.sort((x,y)=>Math.min(y.a.value??-1,y.b.value??-1)-Math.min(x.a.value??-1,x.b.value??-1)).slice(0,25).forEach(item=>{
         const tr=document.createElement("tr");
-        const values=[item.a.name,pct(item.a.weight),pct(item.b.weight),fmt(item.a.value/1e7,2),fmt(item.b.value/1e7,2),pp(item.a.weight-item.b.weight)];
+        const values=[item.a.name,pct(item.a.weight),pct(item.b.weight),item.a.value==null?"—":fmt(item.a.value/1e7,2),item.b.value==null?"—":fmt(item.b.value/1e7,2),item.a.weight==null||item.b.weight==null?"—":pp(item.a.weight-item.b.weight)];
         values.forEach((value,index)=>{
           const td=document.createElement("td");td.textContent=String(value);
           if(index===5)td.className=item.a.weight>item.b.weight?"positive":item.a.weight<item.b.weight?"negative":"";
@@ -567,7 +568,10 @@
       $("#fund-overlap-note").textContent=fundA.scheme_name+" vs "+fundB.scheme_name+" · "+a.size+" mapped holdings in Fund A, "+b.size+" in Fund B. Shared-weight overlap sums the lower disclosed weight for each common ISIN; it does not measure future return correlation.";
     }catch(error){
       console.error("Fund portfolio overlap failed:",error);
-      body.innerHTML='<tr><td colspan="6" class="empty-cell">Portfolio comparison unavailable: '+String(error.message||error)+'</td></tr>';
+      body.replaceChildren();
+      const errorRow=document.createElement("tr"),errorCell=document.createElement("td");
+      errorCell.colSpan=6;errorCell.className="empty-cell";errorCell.textContent="Portfolio comparison unavailable: "+String(error.message||error);
+      errorRow.append(errorCell);body.append(errorRow);
       $("#fund-overlap-month").textContent="Comparison unavailable";
     }finally{
       if(button){button.disabled=false;button.textContent="Compare portfolios";}
