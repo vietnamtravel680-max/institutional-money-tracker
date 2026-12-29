@@ -389,9 +389,17 @@ try {
     throw new Error("Monthly holding changes row did not open its historical coverage explanation.");
 
 
-  // Mobile navigation.
-  await page.setViewportSize({width:390,height:844});
+  // Tablet and mobile navigation/search layouts.
+  await page.setViewportSize({width:900,height:900});
   await page.goto(new URL("/stocks/",baseUrl).toString(),{waitUntil:"domcontentloaded",timeout:60000});
+  const tabletLayout=await page.evaluate(()=>({
+    menuVisible:getComputedStyle(document.querySelector("#mobile-menu-toggle")).display!=="none",
+    searchVisible:!!document.querySelector("#global-search-input")&&getComputedStyle(document.querySelector("#global-search-input")).display!=="none",
+    overflow:document.documentElement.scrollWidth>window.innerWidth+2
+  }));
+  if(!tabletLayout.menuVisible||!tabletLayout.searchVisible||tabletLayout.overflow)
+    throw new Error("Tablet header/search layout failed: "+JSON.stringify(tabletLayout));
+  await page.setViewportSize({width:390,height:844});
   const mobileToggle=page.locator("#mobile-menu-toggle");
   await mobileToggle.waitFor({state:"visible",timeout:30000});
   await mobileToggle.click();
@@ -426,8 +434,9 @@ try {
   if(mobileOverflow) throw new Error("Mobile page has horizontal viewport overflow.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-09");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-10");
   console.log("MOBILE_SEARCH_METRICS",JSON.stringify(mobileSearchMetrics));
+  console.log("TABLET_LAYOUT_METRICS",JSON.stringify(tabletLayout));
   console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
   console.log("STOCK_METRICS",JSON.stringify(stockMetrics));
