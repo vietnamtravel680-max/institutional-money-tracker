@@ -199,6 +199,13 @@ try {
 
   // Fund research, including its NAV and AUM histories.
   const fundsRoute=await openRoute("/funds/","funds","#fund-lab");
+  const rankingHistoryMetrics=await page.evaluate(()=>({
+    rows:document.querySelectorAll("#ranking-history-body tr").length,
+    meta:document.querySelector("#ranking-history-meta")?.textContent?.trim()||"",
+    summary:Array.from(document.querySelectorAll("#ranking-history-summary strong")).map(x=>x.textContent)
+  }));
+  if(rankingHistoryMetrics.rows<90 || !/2026-12-29 vs 2026-12-28/.test(rankingHistoryMetrics.meta))
+    throw new Error("Daily Top 100 ranking history did not load the latest two snapshots: "+JSON.stringify(rankingHistoryMetrics));
   const firstFund=page.locator("#top-funds-body tr[data-fund-id]").first();
   await firstFund.waitFor({state:"visible",timeout:30000});
   await firstFund.click();
@@ -412,7 +419,7 @@ try {
   if(mobileOverflow) throw new Error("Mobile page has horizontal viewport overflow.");
 
   console.log("HISTORICAL_GAP_KEYBOARD_ACCESSIBILITY","PASS");
-  console.log("SMOKE_TEST_VERSION","2026-12-29-06");
+  console.log("SMOKE_TEST_VERSION","2026-12-29-07");
   console.log("MOBILE_SEARCH_METRICS",JSON.stringify(mobileSearchMetrics));
   console.log("GLOBAL_SEARCH_METRICS",JSON.stringify(globalSearchMetrics));
   console.log("HOME_METRICS",JSON.stringify(homeMetrics));
@@ -424,6 +431,7 @@ try {
   console.log("FUND_DEEP_LINK_URL",fundDeepLinkUrl);
   console.log("STOCK_CSV",stockCsv.suggestedFilename());
   console.log("FUND_METRICS",JSON.stringify(fundMetrics));
+  console.log("TOP100_RANKING_HISTORY",JSON.stringify(rankingHistoryMetrics));
   console.log("SCREEN_ROWS",screenRows);
   console.log("FII_INCREASED_SCREEN_ROWS",fiiBuyRows);
   console.log("MF_COMPONENT_SCREEN_ROWS",mfRows);
