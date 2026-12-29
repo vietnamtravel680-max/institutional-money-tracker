@@ -12,6 +12,8 @@ const manifest = {
   row_count: 2,
   file_bytes: 6,
   sha256: digest,
+  compression: "gzip",
+  validation: { source_rows_modified: false, source_rows_deleted: false },
   file: "part-test.csv.gz",
 };
 const pointer = {
