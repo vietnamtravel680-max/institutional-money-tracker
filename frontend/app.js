@@ -426,6 +426,61 @@
     const label=investor==="fii"?"FII / FPI":investor==="dii"?"Total DII":investor==="mf"?"mutual-fund component within DII":"combined FII + DII";
     $("#screener-period").textContent=periods.length?"Latest comparable disclosure month: "+dateLabel(periods[periods.length-1])+" · "+filtered.length+" stocks · increased/reduced filter: "+label+".":"No comparable disclosure month";
   }
+  async function loadRankingMovement() {
+    const body=$("#ranking-history-body");
+    if(!body)return;
+    try{
+      const rows=await getJson("fund_rankings?select=ranking_date,rank,fund_id,composite_score,methodology_version,funds!fund_rankings_fund_id_fkey(scheme_code,scheme_name,amc_name)&rank=lte.100&order=ranking_date.desc,rank.asc&limit=200");
+      const dates=[...new Set(rows.map(r=>r.ranking_date).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+      if(dates.length<2){
+        body.innerHTML='<tr><td colspan="6" class="empty-cell">A second daily snapshot is needed before entry/exit comparisons can be shown.</td></tr>';
+        $("#ranking-history-meta").textContent=dates[0]||"No snapshots";
+        $("#ranking-history-note").textContent="Daily ranking snapshots are retained from the date the tracker began recording them. Older historical membership is not available.";
+        return;
+      }
+      const latestDate=dates[0],priorDate=dates[1];
+      const latest=rows.filter(r=>r.ranking_date===latestDate).sort((a,b)=>a.rank-b.rank);
+      const prior=rows.filter(r=>r.ranking_date===priorDate);
+      const priorById=new Map(prior.map(r=>[r.fund_id,r]));
+      const latestById=new Map(latest.map(r=>[r.fund_id,r]));
+      const entrants=latest.filter(r=>!priorById.has(r.fund_id));
+      const exits=prior.filter(r=>!latestById.has(r.fund_id));
+      const movedUp=latest.filter(r=>priorById.has(r.fund_id)&&priorById.get(r.fund_id).rank>r.rank);
+      const movedDown=latest.filter(r=>priorById.has(r.fund_id)&&priorById.get(r.fund_id).rank<r.rank);
+      const summary=$("#ranking-history-summary");
+      if(summary){
+        const items=[["New entrants",entrants.length],["Exited",exits.length],["Moved up",movedUp.length],["Moved down",movedDown.length]];
+        summary.replaceChildren();
+        items.forEach(([label,value])=>{
+          const item=document.createElement("div"),name=document.createElement("span"),number=document.createElement("strong");
+          name.textContent=label;number.textContent=String(value);item.append(name,number);summary.append(item);
+        });
+      }
+      body.replaceChildren();
+      latest.forEach(row=>{
+        const relation=Array.isArray(row.funds)?row.funds[0]:row.funds;
+        const previous=priorById.get(row.fund_id);
+        const movement=!previous?"NEW":previous.rank>row.rank?"↑ "+(previous.rank-row.rank):previous.rank<row.rank?"↓ "+(row.rank-previous.rank):"—";
+        const tr=document.createElement("tr");
+        const values=[row.rank,relation?.scheme_name||relation?.scheme_code||"Unknown fund",relation?.amc_name||"—",previous?previous.rank:"—",movement,Number(row.composite_score).toFixed(1)];
+        values.forEach((value,index)=>{
+          const td=document.createElement("td");
+          if(index===1&&relation?.scheme_code){
+            const link=document.createElement("a");link.href="/funds/?scheme="+encodeURIComponent(relation.scheme_code);link.textContent=String(value);td.append(link);
+          }else td.textContent=String(value);
+          if(index===4)td.className=movement.startsWith("↑")||movement==="NEW"?"positive":movement.startsWith("↓")?"negative":"";
+          tr.append(td);
+        });
+        body.append(tr);
+      });
+      $("#ranking-history-meta").textContent=latestDate+" vs "+priorDate;
+      $("#ranking-history-note").textContent=latest.length+" funds ranked on "+latestDate+" compared with "+prior.length+" on "+priorDate+". Methodology version: "+(latest[0]?.methodology_version||"not recorded")+". Snapshots began on "+dates[dates.length-1]+"; no older historical Top 100 membership is available.";
+    }catch(error){
+      console.error("Top 100 ranking history failed:",error);
+      body.innerHTML='<tr><td colspan="6" class="empty-cell">Daily membership history is temporarily unavailable. The current Top 100 ranking above remains available.</td></tr>';
+      $("#ranking-history-meta").textContent="History unavailable";
+    }
+  }
   function renderFunds(items) {
     const body=$("#top-funds-body");body.replaceChildren();
     if(!items.length){emptyRow(body,7,"No funds currently meet all ranking data requirements.");return;}
@@ -948,6 +1003,7 @@
         if(isFunds){renderFunds(funds);renderFundDirectory();}
       }
       if(isFunds){
+        await loadRankingMovement();
         const requestedScheme=new URLSearchParams(window.location.search).get("scheme");
         if(requestedScheme){
           let requestedFund=funds.find(f=>f.scheme_code===requestedScheme);
