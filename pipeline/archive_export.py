@@ -65,39 +65,6 @@ def period_filter(dataset: str, period: str) -> tuple[str, str]:
     return f"{column}=eq.{period}", period
 
 
-def fetch_rows(base_url: str, key: str, dataset: str, filter_query: str):
-    url = f"{base_url.rstrip('/')}/rest/v1/{dataset}"
-    headers = {
-        "apikey": key,
-        "Authorization": f"Bearer {key}",
-        "Accept": "application/json",
-    }
-    rows = []
-    offset = 0
-    with requests.Session() as session:
-        while True:
-            response = session.get(
-                url,
-                params={
-                    "select": "*",
-                    "order": DATASETS[dataset]["order"],
-                },
-                headers={**headers, "Range": f"{offset}-{offset + PAGE_SIZE - 1}"},
-                timeout=90,
-                # PostgREST filters are appended as raw query parameters below.
-            )
-            # Reissue with filter parameters encoded by requests, avoiding raw URL concatenation.
-            response.raise_for_status()
-            page = response.json()
-            if not isinstance(page, list):
-                raise RuntimeError(f"Unexpected REST response for {dataset}: expected a row list.")
-            rows.extend(page)
-            if len(page) < PAGE_SIZE:
-                break
-            offset += PAGE_SIZE
-    return rows
-
-
 def main():
     args = parse_args()
     base_url = os.environ.get("SUPABASE_URL")
@@ -107,14 +74,14 @@ def main():
 
     # Use an explicit filter in the request URL. Keep the filter expression separate
     # from the order/range parameters so dates are URL-encoded safely.
-    filter_expr, partition = period_filter(args.dataset, args.period)
+    _, partition = period_filter(args.dataset, args.period)
     column = DATASETS[args.dataset]["filter"]
     if args.dataset == "scheme_nav_history":
-        filter_params = {f"{column}": f"gte.{partition}-01-01"}
-        upper_params = {f"{column}": f"lt.{int(partition) + 1}-01-01"}
+        filter_params = {
+            "and": f"({column}.gte.{partition}-01-01,{column}.lt.{int(partition) + 1}-01-01)"
+        }
     else:
         filter_params = {column: f"eq.{partition}"}
-        upper_params = {}
 
     url = f"{base_url.rstrip('/')}/rest/v1/{args.dataset}"
     headers = {
@@ -130,7 +97,6 @@ def main():
                 "select": "*",
                 "order": DATASETS[args.dataset]["order"],
                 **filter_params,
-                **upper_params,
             }
             response = session.get(
                 url, params=params,
@@ -199,7 +165,7 @@ def main():
             "source_rows_modified": False,
             "source_rows_deleted": False,
         },
-        "mode": "dry-run-local-export",
+        "mode": "local-export-read-only",
     }
     manifest_path = output_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
