@@ -1054,6 +1054,90 @@
       $("#screener-period").textContent=err.message;
     }
   }
+  function setupGlobalSearch() {
+    const input=$("#global-search-input"),panel=$("#global-search-results");
+    if(!input||!panel)return;
+    let debounce=null,controller=null,activeIndex=-1;
+    const close=()=>{panel.hidden=true;panel.replaceChildren();input.setAttribute("aria-expanded","false");activeIndex=-1;};
+    const open=()=>{panel.hidden=false;input.setAttribute("aria-expanded","true");};
+    const safeQuery=value=>String(value||"").normalize("NFKC").replace(/[^\p{L}\p{N} ]/gu," ").trim().replace(/\s+/g," ").slice(0,70);
+    const addGroup=(label,items,type)=>{
+      if(!items.length)return;
+      const heading=document.createElement("div");heading.className="global-search-group";heading.textContent=label;panel.append(heading);
+      items.forEach(item=>{
+        const link=document.createElement("a");link.className="global-search-result";link.setAttribute("role","option");
+        if(type==="stock"){
+          const symbol=item.nse_symbol||item.isin;
+          link.href="/stocks/?symbol="+encodeURIComponent(symbol);
+          const name=item.security_name||item.issuer_name||symbol;
+          const tag=document.createElement("span");tag.className="global-search-type";tag.textContent="STOCK";
+          const title=document.createElement("strong");title.textContent=name;
+          const meta=document.createElement("small");meta.textContent=(item.nse_symbol||"NSE symbol unavailable")+" · "+(item.issuer_name||"Listed equity");
+          link.append(tag,title,meta);
+        }else{
+          link.href="/funds/?scheme="+encodeURIComponent(item.scheme_code);
+          const tag=document.createElement("span");tag.className="global-search-type fund";tag.textContent="FUND";
+          const title=document.createElement("strong");title.textContent=item.scheme_name||item.scheme_code;
+          const meta=document.createElement("small");meta.textContent=(item.amc_name||"Mutual fund")+" · "+item.scheme_code;
+          link.append(tag,title,meta);
+        }
+        panel.append(link);
+      });
+    };
+    const search=async raw=>{
+      const q=safeQuery(raw);
+      if(q.length<2){close();return;}
+      if(controller)controller.abort();
+      controller=new AbortController();
+      panel.replaceChildren();
+      const loading=document.createElement("div");loading.className="global-search-message";loading.textContent="Searching stocks and funds…";panel.append(loading);open();
+      const securityParams=new URLSearchParams({
+        select:"isin,security_name,issuer_name,nse_symbol",
+        instrument_type:"eq.EQUITY",
+        or:"(security_name.ilike.*"+q+"*,issuer_name.ilike.*"+q+"*,nse_symbol.ilike.*"+q+"*)",
+        order:"security_name.asc",limit:"7"
+      });
+      const fundParams=new URLSearchParams({
+        select:"scheme_code,scheme_name,amc_name",
+        is_in_top_100:"eq.true",
+        or:"(scheme_name.ilike.*"+q+"*,scheme_code.eq."+q+")",
+        order:"ranking_score.desc",limit:"6"
+      });
+      try{
+        const [stockResponse,fundResponse]=await Promise.all([
+          fetch(root+"securities?"+securityParams.toString(),{headers,signal:controller.signal}),
+          fetch(root+"funds?"+fundParams.toString(),{headers,signal:controller.signal})
+        ]);
+        if(!stockResponse.ok||!fundResponse.ok)throw new Error("Search request failed");
+        const [stocks,funds]=await Promise.all([stockResponse.json(),fundResponse.json()]);
+        if(input.value!==raw)return;
+        panel.replaceChildren();activeIndex=-1;
+        addGroup("COMPANIES",Array.isArray(stocks)?stocks:[],"stock");
+        addGroup("TOP 100 MUTUAL FUNDS",Array.isArray(funds)?funds:[],"fund");
+        if(!panel.children.length){const empty=document.createElement("div");empty.className="global-search-message";empty.textContent="No matching stock or Top 100 fund found.";panel.append(empty);}
+        open();
+      }catch(error){
+        if(error.name==="AbortError")return;
+        panel.replaceChildren();const message=document.createElement("div");message.className="global-search-message";message.textContent="Search is temporarily unavailable. Try again.";panel.append(message);open();
+      }
+    };
+    input.addEventListener("input",()=>{
+      clearTimeout(debounce);
+      const raw=input.value;
+      if(safeQuery(raw).length<2){close();return;}
+      debounce=setTimeout(()=>search(raw),260);
+    });
+    input.addEventListener("keydown",event=>{
+      const options=[...panel.querySelectorAll("a.global-search-result")];
+      if(event.key==="Escape"){close();input.blur();return;}
+      if(event.key==="ArrowDown"&&options.length){event.preventDefault();activeIndex=Math.min(options.length-1,activeIndex+1);options.forEach((x,i)=>x.classList.toggle("active",i===activeIndex));options[activeIndex].scrollIntoView({block:"nearest"});}
+      if(event.key==="ArrowUp"&&options.length){event.preventDefault();activeIndex=Math.max(0,activeIndex-1);options.forEach((x,i)=>x.classList.toggle("active",i===activeIndex));options[activeIndex].scrollIntoView({block:"nearest"});}
+      if(event.key==="Enter"&&options.length){event.preventDefault();options[Math.max(0,activeIndex)].click();}
+    });
+    input.addEventListener("focus",()=>{if(panel.children.length)open();});
+    document.addEventListener("click",event=>{if(!event.target.closest(".global-search"))close();});
+  }
+  setupGlobalSearch();
   const menuToggle=$("#mobile-menu-toggle"),topbar=document.querySelector(".topbar");
   menuToggle?.addEventListener("click",()=>{
     const open=topbar.classList.toggle("menu-open");
