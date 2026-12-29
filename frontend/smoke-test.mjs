@@ -207,7 +207,7 @@ try {
   }));
   if(rankingHistoryMetrics.rows<90 || rankingHistoryMetrics.exitRows!==Number(rankingHistoryMetrics.summary[1]) || !/2026-12-29 vs 2026-12-28/.test(rankingHistoryMetrics.meta))
     throw new Error("Daily Top 100 ranking history did not load the latest two snapshots: "+JSON.stringify(rankingHistoryMetrics));
-  await page.waitForFunction(()=>/100 selected from \\d+ eligible schemes/.test(document.querySelector("#ranking-date")?.textContent||""),undefined,{timeout:60000});
+  await page.waitForFunction(()=>/100 selected from \d+ eligible schemes/.test(document.querySelector("#ranking-date")?.textContent||""),undefined,{timeout:60000});
   const fullRankingMeta=await page.locator("#ranking-date").textContent();
   await page.locator("#ranking-search").fill("Invesco");
   await page.waitForFunction(()=>document.querySelectorAll("#top-funds-body tr.fund-row").length>0 &&
