@@ -438,7 +438,12 @@
       const score=(x.net>0?35:0)+(consensus?25:0)+(hasValue&&x.netValue>0?20:0)+(x.mf>0?10:0)+(hasFii&&hasDii?10:0);
       return {...x,signalScore:score,consensus,hasValue};
     }).filter(x=>x.signalScore>0).sort((a,b)=>b.signalScore-a.signalScore||Number(b.netValue||-Infinity)-Number(a.netValue||-Infinity));
-    state.opportunityRows=rows.slice();\n    const search=($("#opportunity-search")?.value||"").trim().toLowerCase();\n    const sort=$("#opportunity-sort")?.value||state.opportunitySort||"score";\n    state.opportunitySort=sort;\n    const filtered=rows.filter(x=>!search||x.name.toLowerCase().includes(search)||(state.securityByIsin.get(x.isin)?.nse_symbol||"").toLowerCase().includes(search));\n    filtered.sort((a,b)=>sort==="net_value"?Number(b.netValue??-Infinity)-Number(a.netValue??-Infinity):sort==="net_pp"?Number(b.net??-Infinity)-Number(a.net??-Infinity):b.signalScore-a.signalScore);\n    const positive=rows.filter(x=>x.net>0).length;
+    state.opportunityRows=rows.slice();
+    const search=($("#opportunity-search")?.value||"").trim().toLowerCase();
+    const sort=$("#opportunity-sort")?.value||state.opportunitySort||"score";
+    state.opportunitySort=sort;
+    const filtered=rows.filter(x=>!search||x.name.toLowerCase().includes(search)||(state.securityByIsin.get(x.isin)?.nse_symbol||"").toLowerCase().includes(search));
+    filtered.sort((a,b)=>sort==="net_value"?Number(b.netValue??-Infinity)-Number(a.netValue??-Infinity):sort==="net_pp"?Number(b.net??-Infinity)-Number(a.net??-Infinity):b.signalScore-a.signalScore);\n    const positive=rows.filter(x=>x.net>0).length;
     const consensus=rows.filter(x=>x.consensus).length;
     const valueBacked=rows.filter(x=>x.hasValue&&x.netValue>0).length;
     const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=String(value);};
@@ -447,8 +452,8 @@
     set("opportunity-value-count",valueBacked.toLocaleString("en-IN"));
     set("opportunity-asof",rows.length?dateLabel(rows.map(x=>x.quarter).filter(Boolean).sort().slice(-1)[0]):"No comparable data");
     body.replaceChildren();
-    if(!rows.length){emptyRow(body,7,"No positive, comparable institutional signals are available in the current disclosure set.");return;}
-    rows.slice(0,30).forEach(x=>{
+    if(!filtered.length){emptyRow(body,7,"No positive, comparable institutional signals match this search.");return;}
+    filtered.slice(0,30).forEach(x=>{
       const sec=state.securityByIsin.get(x.isin);
       const symbol=sec?.nse_symbol||"";
       const tr=document.createElement("tr");
