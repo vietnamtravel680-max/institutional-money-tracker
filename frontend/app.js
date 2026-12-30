@@ -1190,6 +1190,7 @@
     const cut=getRangeCutoff(state.flowRange),visible=dates.filter(d=>!cut||d>=cut);
     drawLineChart("flows-chart",visible,[{name:"FII / FPI",color:"#3978d7",values:visible.map(d=>byDate.get(d)?.FII??null)},{name:"DII",color:"#159b82",values:visible.map(d=>byDate.get(d)?.DII??null)}],{width:1200,height:340,valueFormat:v=>fmt(v,0),axisMode:"day"});
     $("#flows-period").textContent=visible.length+" exchange sessions · "+(visible[0]?dateLabel(visible[0])+" to "+dateLabel(visible[visible.length-1]):"no historical sessions")+" · market-wide, not stock-specific.";
+    renderFlowPulse(hist);
     const combined=rows.filter(x=>x.market_segment==="NSE+BSE+MSEI"),latestDate=combined.map(x=>x.flow_date).sort().slice(-1)[0];
     const latest=combined.filter(x=>x.flow_date===latestDate);
     const flowBody=$("#flow-body");flowBody.replaceChildren();
@@ -1199,6 +1200,26 @@
     if(latest.length){const total=latest.reduce((s,x)=>s+Number(x.net_value_inr_cr||0),0);$("#kpi-flow").textContent=(total>0?"+":"")+fmt(total,0);$("#kpi-flow-note").textContent="₹ Cr net · "+dateLabel(latestDate);}
     else{$("#kpi-flow").textContent="—";$("#kpi-flow-note").textContent="Latest combined report unavailable";}
   }
+
+  function renderFlowPulse(histRows) {
+    if(!$("#flow-pulse"))return;
+    const map=new Map();
+    (histRows||[]).forEach(x=>{if(!map.has(x.flow_date))map.set(x.flow_date,{});map.get(x.flow_date)[x.investor_type]=Number(x.net_value_inr_cr);});
+    const dates=[...map.keys()].sort(),latest=dates.slice(-10),five=dates.slice(-5);
+    const sum=type=>five.reduce((s,d)=>s+(map.get(d)?.[type]??0),0);
+    const streak=type=>{let count=0,sign=0;for(let i=dates.length-1;i>=0;i--){const v=map.get(dates[i])?.[type];if(v==null||!Number.isFinite(v)||v===0)break;const next=v>0?1:-1;if(sign&&next!==sign)break;sign=next;count++;}return count?(sign>0?"Buying · ":"Selling · ")+count+" sessions":"No active streak";};
+    const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=v;};
+    set("flow-pulse-date",dates.length?"LATEST · "+dateLabel(dates[dates.length-1]):"No flow data");
+    set("flow-fii-5d",(sum("FII")>0?"+":"")+fmt(sum("FII"),0));
+    set("flow-dii-5d",(sum("DII")>0?"+":"")+fmt(sum("DII"),0));
+    set("flow-fii-streak",streak("FII"));set("flow-dii-streak",streak("DII"));
+    const divergence=latest.filter(d=>{const a=map.get(d)?.FII,b=map.get(d)?.DII;return a!=null&&b!=null&&a*b<0;}).length;
+    set("flow-divergence-days",divergence+" of "+latest.length+" sessions showed opposing flows");
+    const body=$("#flow-pulse-body");if(!body)return;body.replaceChildren();
+    if(!latest.length){emptyRow(body,5,"No historical exchange sessions are available.");return;}
+    latest.slice().reverse().forEach(d=>{const a=map.get(d)?.FII,b=map.get(d)?.DII,combined=a==null||b==null?null:a+b;const stance=a==null||b==null?"Partial data":a>0&&b>0?"Both net buying":a<0&&b<0?"Both net selling":a*b<0?"Opposing flows":"Mixed / flat";const tr=appendRow(body,[dateLabel(d),a==null?"—":(a>0?"+":"")+fmt(a,1),b==null?"—":(b>0?"+":"")+fmt(b,1),combined==null?"—":(combined>0?"+":"")+fmt(combined,1),stance]);if(a!=null&&b!=null&&a*b<0)tr.classList.add("negative");});
+  }
+
   function renderStockDirectory() {
     const dl=$("#stock-options");dl.replaceChildren();
     state.securities.forEach(s=>{const opt=document.createElement("option");opt.value=(s.nse_symbol?s.nse_symbol+" — ":"")+(s.security_name||s.issuer_name||s.isin);dl.append(opt);});
