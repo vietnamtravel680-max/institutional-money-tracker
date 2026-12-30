@@ -117,6 +117,26 @@ try {
     };
   });
   if(stockMetrics.historyRows < 2 || stockMetrics.investorTabs !== 4) throw new Error("Stock history or investor controls did not load.");
+
+  // Position sizing lab: verify risk-budget arithmetic and invalid-cost handling.
+  await page.waitForFunction(()=>document.querySelector("#plan-quantity")?.textContent?.includes("shares"),undefined,{timeout:15000});
+  const initialPlan=await page.evaluate(()=>({
+    quantity:document.querySelector("#plan-quantity")?.textContent?.trim(),
+    loss:document.querySelector("#plan-loss")?.textContent?.trim(),
+    rr:document.querySelector("#plan-rr")?.textContent?.trim()
+  }));
+  if(initialPlan.quantity!=="96 shares" || initialPlan.loss!=="₹4,992" || initialPlan.rr!=="2.85 : 1")
+    throw new Error("Position sizing default calculation is incorrect: "+JSON.stringify(initialPlan));
+  await page.locator("#plan-cost").fill("200");
+  const invalidPlan=await page.evaluate(()=>({
+    quantity:document.querySelector("#plan-quantity")?.textContent?.trim(),
+    loss:document.querySelector("#plan-loss")?.textContent?.trim(),
+    warning:document.querySelector("#plan-warning")?.textContent?.trim()
+  }));
+  if(invalidPlan.quantity!=="—" || invalidPlan.loss!=="—" || !/costs equal or exceed/i.test(invalidPlan.warning||""))
+    throw new Error("Position sizing did not clear stale values for an invalid net target: "+JSON.stringify(invalidPlan));
+  await page.locator("#plan-cost").fill("2");
+
   if(stockMetrics.shareValueBars < 2 || stockMetrics.changeBars < 2) throw new Error("Stock value/change bars are missing.");
   if(stockMetrics.holdingAmountLines!==0) throw new Error("Holding amount must be shown as bars, not a line.");
   const validMonthTicks=ticks=>ticks.length>=4 && ticks.every(x=>/^[A-Z][a-z]{2} '[0-9]{2}$/.test(x));
