@@ -1234,3 +1234,19 @@ body[data-page="home"] .institutional-map:before{content:"";position:absolute;in
 .map-connector span{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:#194354;border:1px solid #326a70}
 .institutional-map-foot{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #315064;margin-top:21px;padding-top:14px;color:#a9c0d0;font-size:9px}
 @media(max-width:850px){.institutional-map-grid{grid-template-columns:1fr;gap:8px}.map-layer{min-height:155px}.map-connector{height:22px;transform:rotate(90deg)}.map-layer h3{margin-top:14px}.institutional-map-head{flex-direction:column}.institutional-map-foot{flex-direction:column;gap:6px}}
+
+
+/* Stock research rail — clear navigation through the data story */
+.stock-research-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 20px}
+.stock-research-rail a{display:flex;align-items:center;gap:13px;min-width:0;padding:15px 16px;border:1px solid #d7e2eb;border-radius:13px;background:linear-gradient(145deg,#fff,#f5f9fc);text-decoration:none;box-shadow:0 6px 18px #1539540b;transition:transform .18s,border-color .18s,box-shadow .18s}
+.stock-research-rail a:hover{transform:translateY(-3px);border-color:#70b9b1;box-shadow:0 12px 25px #15395416}
+.research-rail-icon{width:39px;height:39px;flex:0 0 39px;display:grid;place-items:center;border-radius:11px;background:#e4f4f1;color:#147d78;font-size:21px}
+.stock-research-rail a:nth-child(2) .research-rail-icon{background:#e9f0fc;color:#3469b3}
+.stock-research-rail a:nth-child(3) .research-rail-icon{background:#fbf1e3;color:#a66b25}
+.stock-research-rail a>span:nth-child(2){display:flex;flex-direction:column;gap:4px;min-width:0}
+.stock-research-rail b{font:800 12px Manrope,sans-serif;color:#18334a}
+.stock-research-rail small{font-size:9px;color:#63798c;white-space:normal}
+.stock-research-rail a>i{font-style:normal;color:#7892a5;margin-left:auto;font-size:16px}
+#stock-ownership-overview{scroll-margin-top:90px}
+#stock-portfolio-signals{scroll-margin-top:90px}
+@media(max-width:700px){.stock-research-rail{grid-template-columns:1fr;gap:8px}.stock-research-rail a{padding:12px 14px}}
