@@ -253,6 +253,18 @@ try {
 
   // Test investor-specific screener filters, then follow a company to its own page.
   await openRoute("/screeners/","screeners","#stock-screener");
+  await page.waitForFunction(()=>document.querySelector("#opportunity-radar-body") &&
+    document.querySelector("#opportunity-positive-count")?.textContent?.trim()!=="—",
+    undefined,{timeout:90000});
+  const opportunityMetrics=await page.evaluate(()=>({
+    rows:document.querySelectorAll("#opportunity-radar-body tr").length,
+    positive:document.querySelector("#opportunity-positive-count")?.textContent?.trim(),
+    consensus:document.querySelector("#opportunity-consensus-count")?.textContent?.trim(),
+    note:document.querySelector("#opportunity-radar-note")?.textContent?.trim()||""
+  }));
+  if(!opportunityMetrics.rows || !/Evidence score is a transparent rule-based ranking/.test(opportunityMetrics.note))
+    throw new Error("Institutional opportunity radar failed to render its evidence methodology: "+JSON.stringify(opportunityMetrics));
+
   await page.locator("#screener-investor").selectOption("fii");
   await page.locator('[data-screen-side="buy"]').click();
   const fiiBuyRows=await page.locator("#screener-body tr[data-isin]").count();
