@@ -123,9 +123,11 @@ try {
   const initialPlan=await page.evaluate(()=>({
     quantity:document.querySelector("#plan-quantity")?.textContent?.trim(),
     loss:document.querySelector("#plan-loss")?.textContent?.trim(),
-    rr:document.querySelector("#plan-rr")?.textContent?.trim()
+    rr:document.querySelector("#plan-rr")?.textContent?.trim(),
+    expectancy:document.querySelector("#plan-expectancy")?.textContent?.trim(),
+    expectedReturn:document.querySelector("#plan-expected-return")?.textContent?.trim()
   }));
-  if(initialPlan.quantity!=="96 shares" || initialPlan.loss!=="₹4,992" || initialPlan.rr!=="2.85 : 1")
+  if(initialPlan.quantity!=="96 shares" || initialPlan.loss!=="₹4,992" || initialPlan.rr!=="2.85 : 1" || initialPlan.expectancy!=="+₹3,648" || initialPlan.expectedReturn!=="3.79%")
     throw new Error("Position sizing default calculation is incorrect: "+JSON.stringify(initialPlan));
   await page.locator("#plan-cost").fill("200");
   const invalidPlan=await page.evaluate(()=>({
