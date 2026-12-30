@@ -696,3 +696,70 @@ body[data-page="home"] .coverage-card{border-radius:16px;border:1px solid #d5e0e
  body[data-page="home"] .data-health-panel{padding:16px}
 }
 @media(prefers-reduced-motion:reduce){body[data-page="home"] .shortcut-card{transition:none}}
+
+
+/* Institutional Lens — research terminal visual system */
+:root{
+ --bg:#07111f;--paper:#0d1b2b;--ink:#e7f0fa;--ink2:#c6d5e5;--muted:#8da2b8;--faint:#647b92;
+ --line:#20354b;--line2:#2a435b;--blue:#64b5f6;--blueSoft:#132b43;--teal:#42d6b2;--red:#ff7185;
+ --shadow:0 14px 38px rgba(0,0,0,.24);--radius:13px;
+}
+html{background:var(--bg);color-scheme:dark}
+body{background:radial-gradient(ellipse at 50% -15%,#142b42 0,transparent 42%),var(--bg);color:var(--ink)}
+.topbar{background:rgba(7,17,31,.94);border-bottom:1px solid #20384f;box-shadow:0 8px 26px rgba(0,0,0,.18)}
+.brand{color:#edf5fc}.brand-icon{background:linear-gradient(145deg,#147b91,#27b99d);box-shadow:0 7px 18px #20b99b2b}
+.brand-name b{color:#61d9c0}nav a{color:#9bb0c5}nav a:hover,nav a[aria-current=page]{color:#65dfc4}
+.market-tag{color:#91c9f4;background:#112b43;border-color:#294b67}
+.status{color:#a9bfd2}
+main{color:var(--ink)}
+.hero{border:1px solid #294a65;box-shadow:0 22px 55px rgba(0,0,0,.26)}
+.hero-side{background:rgba(5,17,30,.58);border-color:#34536d}
+.kpi,.stock-kpi,.chart-card,.table-card,.explain-card,.method-card,.coverage-card,.stock-picker,.stock-title-row,.insight-strip,.insight-note,.flow-card,.stock-compare-card,.data-health-panel,.data-health-kpi{
+ background:linear-gradient(145deg,#102237,#0b1929)!important;border:1px solid #243b52!important;color:var(--ink);box-shadow:0 10px 26px rgba(0,0,0,.18)!important
+}
+.kpi-label,.stock-kpi span,.card-heading p,.table-topline p,.section-intro,.data-date,.kpi small,.stock-kpi small,.table-note,.section-footnote,.method-card p,.explain-card p,.coverage-card p{color:#91a8be!important}
+.kpi strong,.stock-kpi strong,.company-name-line h3,.card-heading h3,.table-topline h3,.method-card h3,.explain-card h3,.coverage-card h3{color:#edf5fc}
+.kpi:before{opacity:.9}
+.section-heading h2{color:#eff6fd}
+.section{color:var(--ink)}
+.shortcut-card{background:linear-gradient(145deg,#11263a,#0c1a2b)!important;border:1px solid #29445d!important;box-shadow:0 10px 24px rgba(0,0,0,.16)!important}
+.shortcut-card b{color:#eaf3fc!important}.shortcut-card small{color:#91a9bf!important}.shortcut-card span{color:#66d8c0!important}
+.shortcut-card:hover{border-color:#4c9b9a!important;box-shadow:0 16px 30px rgba(0,0,0,.28)!important}
+body[data-page="home"] .home-shortcuts{background:linear-gradient(145deg,#0c1a2a,#0a1726)!important;border-color:#233b52!important}
+body[data-page="home"] .home-shortcuts .section-heading h2{color:#edf5fc}
+body[data-page="home"] .home-shortcuts .section-intro{color:#91a8be}
+.picker-field label,.screen-controls label,.range-control>span,.compare-inputs label{color:#a9bed1}
+.search-box,.global-search-field,.table-search,.directory-controls input,.compare-inputs input,.compare-inputs select,.screen-controls select,.picker-field input,.picker-field select{
+ background:#091727!important;color:#e7f0fa!important;border:1px solid #2a435b!important
+}
+input::placeholder{color:#6f879e!important}
+.btn-plain,.btn-light,.range-btn,.tab-switch button,.investor-tabs button,.export-btn,.directory-pages button{
+ background:#11263a!important;color:#b9cee0!important;border:1px solid #2c4963!important
+}
+.range-btn.active,.tab-switch button.active,.investor-tabs button.active{background:#17463f!important;color:#7ce8cf!important;border-color:#287a6c!important}
+.table-wrap{border:1px solid #233b52;border-radius:10px}
+table{color:#dce8f4}
+thead th{background:#12263a!important;color:#9fb6cb!important;border-color:#294158!important}
+tbody td{background:#0c1b2b!important;color:#d9e5f0!important;border-color:#1d3247!important}
+tbody tr:nth-child(even) td{background:#102136!important}
+tbody tr:hover td{background:#173047!important}
+.stock-row td:first-child{color:#f0f6fc}
+.positive{color:#54d9b3!important}.negative{color:#ff8090!important}
+.chart-card svg,.flow-card svg,.stock-compare-card svg{color:#a9bfd2}
+.chart-foot,.chart-unit,.record-count,.source-link{color:#91a8be}
+.insight-strip>div{border-color:#294158}
+.insight-kicker{color:#79d9c5}
+.explain-card .caution{background:#392b1b!important;color:#f1c88a!important}
+.coverage-links a{color:#75c8f4}
+.data-health-panel{background:linear-gradient(145deg,#102237,#0b1929)!important}
+.data-health-kpi{background:#102237!important}
+hr{border-color:#243b52}
+a{color:#7cc8f5}
+a:hover{color:#78e2cb}
+::selection{background:#1b7669;color:#fff}
+@media(max-width:760px){
+ .topbar{background:rgba(7,17,31,.98)}
+ .topbar.menu-open nav{background:#0c1b2b;border-color:#294158}
+ .topbar.menu-open nav a{color:#c5d7e8}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
