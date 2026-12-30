@@ -264,6 +264,21 @@ try {
   }));
   if(!opportunityMetrics.rows || !/Evidence score is a transparent rule-based ranking/.test(opportunityMetrics.note))
     throw new Error("Institutional opportunity radar failed to render its evidence methodology: "+JSON.stringify(opportunityMetrics));
+  if(!await page.locator("#opportunity-search").count() || !await page.locator("#opportunity-sort").count() ||
+      !await page.locator("#opportunity-export").count())
+    throw new Error("Opportunity radar search, sort or export controls are missing.");
+  await page.locator("#opportunity-sort").selectOption("net_value");
+  await page.locator("#opportunity-search").fill("no-company-should-match-987");
+  const noMatchText=await page.locator("#opportunity-radar-body").innerText();
+  if(!noMatchText.includes("No positive, comparable institutional signals match this search"))
+    throw new Error("Opportunity radar company search did not filter the table.");
+  await page.locator("#opportunity-search").fill("");
+  const csvDownload=page.waitForEvent("download");
+  await page.locator("#opportunity-export").click();
+  const downloadedCsv=await csvDownload;
+  if(!downloadedCsv.suggestedFilename().endsWith(".csv"))
+    throw new Error("Opportunity radar export did not create a CSV download.");
+
 
   await page.locator("#screener-investor").selectOption("fii");
   await page.locator('[data-screen-side="buy"]').click();
