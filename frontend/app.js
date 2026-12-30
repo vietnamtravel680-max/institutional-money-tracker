@@ -425,6 +425,52 @@
     const periods=[...new Set(filtered.map(x=>x.quarter))].sort();
     const label=investor==="fii"?"FII / FPI":investor==="dii"?"Total DII":investor==="mf"?"mutual-fund component within DII":"combined FII + DII";
     $("#screener-period").textContent=periods.length?"Latest comparable disclosure month: "+dateLabel(periods[periods.length-1])+" · "+filtered.length+" stocks · increased/reduced filter: "+label+".":"No comparable disclosure month";
+    renderOpportunityRadar(filtered);
+
+  }
+
+  function renderOpportunityRadar(sourceRows) {
+    const body=$("#opportunity-radar-body");
+    if(!body)return;
+    const rows=(sourceRows||state.screenRows||[]).map(x=>{
+      const hasFii=x.fii!=null,hasDii=x.dii!=null,hasValue=x.netValue!=null;
+      const consensus=hasFii&&hasDii&&x.fii>0&&x.dii>0;
+      const score=(x.net>0?35:0)+(consensus?25:0)+(hasValue&&x.netValue>0?20:0)+(x.mf>0?10:0)+(hasFii&&hasDii?10:0);
+      return {...x,signalScore:score,consensus,hasValue};
+    }).filter(x=>x.signalScore>0).sort((a,b)=>b.signalScore-a.signalScore||Number(b.netValue||-Infinity)-Number(a.netValue||-Infinity));
+    const positive=rows.filter(x=>x.net>0).length;
+    const consensus=rows.filter(x=>x.consensus).length;
+    const valueBacked=rows.filter(x=>x.hasValue&&x.netValue>0).length;
+    const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=String(value);};
+    set("opportunity-positive-count",positive.toLocaleString("en-IN"));
+    set("opportunity-consensus-count",consensus.toLocaleString("en-IN"));
+    set("opportunity-value-count",valueBacked.toLocaleString("en-IN"));
+    set("opportunity-asof",rows.length?dateLabel(rows.map(x=>x.quarter).filter(Boolean).sort().slice(-1)[0]):"No comparable data");
+    body.replaceChildren();
+    if(!rows.length){emptyRow(body,7,"No positive, comparable institutional signals are available in the current disclosure set.");return;}
+    rows.slice(0,30).forEach(x=>{
+      const sec=state.securityByIsin.get(x.isin);
+      const symbol=sec?.nse_symbol||"";
+      const tr=document.createElement("tr");
+      const company=document.createElement("td");
+      if(symbol){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(symbol);a.textContent=x.name+" · "+symbol;company.append(a);}
+      else company.textContent=x.name;
+      const score=document.createElement("td");score.className="opportunity-score-cell";
+      const scoreWrap=document.createElement("div");scoreWrap.className="opportunity-score";
+      const scoreBar=document.createElement("span");scoreBar.style.width=Math.min(100,x.signalScore)+"%";
+      const scoreNum=document.createElement("b");scoreNum.textContent=String(x.signalScore)+"/100";
+      scoreWrap.append(scoreBar,scoreNum);score.append(scoreWrap);
+      const signal=document.createElement("td");signal.textContent=x.consensus?"FII + DII consensus":x.net>0?"Combined accumulation":x.mf>0?"MF-led increase":"Mixed / partial";
+      signal.className=x.consensus?"positive":"";
+      const fii=document.createElement("td");fii.textContent=pp(x.fii);
+      const dii=document.createElement("td");dii.textContent=pp(x.dii);
+      const net=document.createElement("td");net.textContent=x.netValue==null?"Not available":(x.netValue>0?"+":"")+moneyCr(x.netValue)+" Cr";
+      net.className=x.netValue>0?"positive":x.netValue<0?"negative":"";
+      const date=document.createElement("td");date.textContent=dateLabel(x.quarter);
+      tr.append(company,score,signal,fii,dii,net,date);body.append(tr);
+    });
+    const note=$("#opportunity-radar-note");
+    if(note)note.textContent="Evidence score is a transparent rule-based ranking of the latest available quarterly disclosed stake changes: positive combined stake change (35), FII and DII both increasing (25), positive rupee-equivalent disclosed position change (20), positive mutual-fund component change (10), and both FII/DII observations present (10). It is not a return forecast or buy recommendation. Mutual funds are part of DII.";
   }
   async function loadRankingMovement() {
     const body=$("#ranking-history-body");
