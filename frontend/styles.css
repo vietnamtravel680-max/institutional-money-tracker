@@ -812,3 +812,10 @@ footer a{color:#74c9ed!important}
 .opportunity-table-card a{font-weight:750;color:#8bd8fa;text-decoration:none}
 .opportunity-table-card a:hover{text-decoration:underline;color:#7be6cb}
 @media(max-width:760px){.opportunity-kpis{grid-template-columns:1fr}.opportunity-kpis article{min-height:90px;padding:15px}.opportunity-section{padding-top:35px}}
+
+
+.opportunity-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.opportunity-actions .table-search{min-width:190px;max-width:240px}
+.opportunity-actions select{min-height:38px;padding:8px 10px;border-radius:8px;font:600 12px "DM Sans",sans-serif}
+.opportunity-actions .export-btn{white-space:nowrap}
+@media(max-width:760px){.opportunity-actions{width:100%;justify-content:stretch}.opportunity-actions .table-search,.opportunity-actions select{max-width:none;min-width:0;flex:1 1 100%}.opportunity-actions .export-btn{width:100%}}
