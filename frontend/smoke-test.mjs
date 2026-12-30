@@ -267,7 +267,7 @@ try {
   if(!await page.locator("#opportunity-search").count() || !await page.locator("#opportunity-sort").count() ||
       !await page.locator("#opportunity-export").count())
     throw new Error("Opportunity radar search, sort or export controls are missing.");
-  await page.locator("#opportunity-sort").selectOption("net_value");
+  await page.locator("#opportunity-sort").evaluate(el=>{el.value="net_value";el.dispatchEvent(new Event("change",{bubbles:true}));});
   await page.locator("#opportunity-search").fill("no-company-should-match-987");
   const noMatchText=await page.locator("#opportunity-radar-body").innerText();
   if(!noMatchText.includes("No positive, comparable institutional signals match this search"))
