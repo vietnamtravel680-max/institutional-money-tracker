@@ -711,6 +711,21 @@
           name.textContent=label;number.textContent=String(value);item.append(name,number);summary.append(item);
         });
       }
+      const visual=$("#fund-overlap-visuals");
+      if(visual){
+        visual.replaceChildren();
+        const card=(eyebrow,title,sub)=>{const el=document.createElement("article");el.className="overlap-visual-card";const k=document.createElement("span");k.className="overlap-visual-kicker";k.textContent=eyebrow;const h=document.createElement("h4");h.textContent=title;const p=document.createElement("p");p.textContent=sub;el.append(k,h,p);visual.append(el);return el;};
+        const gauge=card("OVERLAP INTENSITY","Shared portfolio weight","Sum of the lower disclosed weight in each common security.");
+        const track=document.createElement("div");track.className="overlap-gauge-track";const fill=document.createElement("div");fill.className="overlap-gauge-fill";fill.style.width=(sharedWeight==null?0:Math.max(0,Math.min(100,sharedWeight)))+"%";track.append(fill);const val=document.createElement("strong");val.className="overlap-gauge-value";val.textContent=sharedWeight==null?"Not available":fmt(sharedWeight,2)+"%";gauge.append(track,val);
+        const split=card("PORTFOLIO COVERAGE","Shared vs unique holdings",a.size+" mapped holdings in Fund A · "+b.size+" in Fund B.");
+        const maxCount=Math.max(a.size,b.size,1);[["Fund A",a.size,aOnly],["Fund B",b.size,bOnly]].forEach(([label,count,unique])=>{const line=document.createElement("div");line.className="overlap-split-line";const name=document.createElement("span");name.textContent=label;const bar=document.createElement("div");bar.className="overlap-split-track";const common=document.createElement("i");common.style.width=((count-unique)/maxCount*100)+"%";const solo=document.createElement("b");solo.style.width=(unique/maxCount*100)+"%";bar.append(common,solo);const number=document.createElement("strong");number.textContent=count+" total";line.append(name,bar,number);split.append(line);});
+        const top=card("LARGEST COMMON POSITIONS","Where both funds overlap","Top shared securities by the smaller of the two reported position values.");
+        const rankedShared=[...shared].sort((x,y)=>Math.min(y.a.value??-1,y.b.value??-1)-Math.min(x.a.value??-1,x.b.value??-1)).slice(0,5);
+        const maxWeight=Math.max(1,...rankedShared.flatMap(x=>[Number(x.a.weight||0),Number(x.b.weight||0)]));
+        rankedShared.forEach(x=>{const line=document.createElement("div");line.className="overlap-common-line";const label=document.createElement("span");label.textContent=x.a.name;const bars=document.createElement("div");bars.className="overlap-dual-bars";[["a",x.a.weight],["b",x.b.weight]].forEach(([side,w])=>{const bar=document.createElement("i");bar.className="overlap-bar-"+side;bar.style.width=(Number(w||0)/maxWeight*100)+"%";bars.append(bar);});const number=document.createElement("strong");number.textContent=(x.a.weight==null||x.b.weight==null)?"—":fmt(Math.min(x.a.weight,x.b.weight),2)+"%";line.append(label,bars,number);top.append(line);});
+        const balance=card("DIVERSIFICATION CHECK","Exclusive holdings",aOnly+" securities appear only in Fund A · "+bOnly+" only in Fund B.");
+        const totalUnique=aOnly+bOnly,uniqueA=document.createElement("div");uniqueA.className="overlap-unique-track";const partA=document.createElement("i");partA.style.width=(totalUnique?aOnly/totalUnique*100:50)+"%";const partB=document.createElement("b");partB.style.width=(totalUnique?bOnly/totalUnique*100:50)+"%";uniqueA.append(partA,partB);balance.append(uniqueA);const key=document.createElement("div");key.className="overlap-unique-key";key.textContent="Fund A only: "+aOnly+"     Fund B only: "+bOnly;balance.append(key);
+      }
       body.replaceChildren();
       shared.sort((x,y)=>Math.min(y.a.value??-1,y.b.value??-1)-Math.min(x.a.value??-1,x.b.value??-1)).slice(0,25).forEach(item=>{
         const tr=document.createElement("tr");
