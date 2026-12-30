@@ -1375,19 +1375,19 @@
           return {
             isin:c.issuer_isin,
             name:(sec&&(sec.security_name||sec.issuer_name))||c.issuer_name||latest?.issuer_name||c.issuer_isin,
-            fii:Number(c.fii_change_pp||0),
-            dii:Number(c.dii_change_pp||0),
-            net:Number(c.fii_change_pp||0)+Number(c.dii_change_pp||0),
+            fii:c.fii_change_pp==null?null:Number(c.fii_change_pp),
+            dii:c.dii_change_pp==null?null:Number(c.dii_change_pp),
+            net:c.fii_change_pp==null||c.dii_change_pp==null?null:Number(c.fii_change_pp)+Number(c.dii_change_pp),
             fiiValue:c.fii_change_value_inr==null?null:Number(c.fii_change_value_inr)/1e7,
             diiValue:c.dii_change_value_inr==null?null:Number(c.dii_change_value_inr)/1e7,
-            mf:Number(c.mutual_fund_change_pp||0),
+            mf:c.mutual_fund_change_pp==null?null:Number(c.mutual_fund_change_pp),
             mfValue:c.mutual_fund_change_value_inr==null?null:Number(c.mutual_fund_change_value_inr)/1e7,
             netValue:c.net_change_value_inr==null?null:Number(c.net_change_value_inr)/1e7,
             latestFii:latest?.fii_pct??null,
             latestDii:latest?.dii_pct??null,
             quarter:c.latest_quarter
           };
-        }).filter(x=>x.isin&&Number.isFinite(x.net));
+        }).filter(x=>x.isin&&(Number.isFinite(x.fii)||Number.isFinite(x.dii)));
         renderScreener();
       }
 
