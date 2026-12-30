@@ -15,7 +15,7 @@ RETURNS TABLE(
 )
 LANGUAGE sql
 STABLE
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path TO 'public'
 AS $function$
   WITH latest_months AS (
