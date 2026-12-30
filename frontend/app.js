@@ -426,6 +426,7 @@
     const label=investor==="fii"?"FII / FPI":investor==="dii"?"Total DII":investor==="mf"?"mutual-fund component within DII":"combined FII + DII";
     $("#screener-period").textContent=periods.length?"Latest comparable disclosure month: "+dateLabel(periods[periods.length-1])+" · "+filtered.length+" stocks · increased/reduced filter: "+label+".":"No comparable disclosure month";
     renderOpportunityRadar(filtered);
+    renderInstitutionalDisagreement(state.screenRows);
 
   }
 
@@ -478,6 +479,50 @@
     const note=$("#opportunity-radar-note");
     if(note)note.textContent="Evidence score is a transparent rule-based ranking of the latest available quarterly disclosed stake changes: positive combined stake change (35), FII and DII both increasing (25), positive rupee-equivalent disclosed position change (20), positive mutual-fund component change (10), and both FII/DII observations present (10). It is not a return forecast or buy recommendation. Mutual funds are part of DII.";
   }
+
+  function renderInstitutionalDisagreement(sourceRows) {
+    const body=$("#disagreement-body");
+    if(!body)return;
+    const rows=(sourceRows||state.screenRows||[]).filter(x=>x.fii!=null&&x.dii!=null&&Number.isFinite(Number(x.fii))&&Number.isFinite(Number(x.dii)));
+    const fiiUpDiiDown=rows.filter(x=>Number(x.fii)>0&&Number(x.dii)<0);
+    const diiUpFiiDown=rows.filter(x=>Number(x.dii)>0&&Number(x.fii)<0);
+    const consensus=rows.filter(x=>Number(x.fii)>0&&Number(x.dii)>0);
+    const divergence=x=>Math.abs(Number(x.fii)-Number(x.dii));
+    const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=String(value);};
+    set("disagree-fii-up",fiiUpDiiDown.length.toLocaleString("en-IN"));
+    set("disagree-dii-up",diiUpFiiDown.length.toLocaleString("en-IN"));
+    set("disagree-consensus",consensus.length.toLocaleString("en-IN"));
+    const latest=rows.map(x=>x.quarter).filter(Boolean).sort().slice(-1)[0];
+    set("disagreement-asof",latest?"LATEST · "+dateLabel(latest):"No comparable data");
+    const search=($("#disagreement-search")?.value||"").trim().toLowerCase();
+    const opposing=[...fiiUpDiiDown.map(x=>({...x,disagreement:"FII adding · DII reducing"})),
+      ...diiUpFiiDown.map(x=>({...x,disagreement:"DII adding · FII reducing"}))]
+      .sort((a,b)=>divergence(b)-divergence(a));
+    const filtered=opposing.filter(x=>!search||(x.name||"").toLowerCase().includes(search)||(state.securityByIsin.get(x.isin)?.nse_symbol||"").toLowerCase().includes(search));
+    body.replaceChildren();
+    if(!filtered.length)emptyRow(body,7,"No opposing FII and DII ownership changes match this search.");
+    filtered.slice(0,60).forEach(x=>{
+      const sec=state.securityByIsin.get(x.isin),symbol=sec?.nse_symbol||"";
+      const company=document.createElement("td");
+      if(symbol){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(symbol);a.textContent=(x.name||symbol)+" · "+symbol;company.append(a);}
+      else company.textContent=x.name||x.isin;
+      const fii=document.createElement("td");fii.textContent=(x.fii>0?"+":"")+pp(x.fii);fii.className=x.fii>0?"positive":"negative";
+      const dii=document.createElement("td");dii.textContent=(x.dii>0?"+":"")+pp(x.dii);dii.className=x.dii>0?"positive":"negative";
+      const fv=document.createElement("td");fv.textContent=x.fiiValue==null?"—":(x.fiiValue>0?"+":"")+moneyCr(x.fiiValue)+" Cr";
+      const dv=document.createElement("td");dv.textContent=x.diiValue==null?"—":(x.diiValue>0?"+":"")+moneyCr(x.diiValue)+" Cr";
+      const profile=document.createElement("td");profile.textContent=x.disagreement+" · "+fmt(divergence(x),2)+" pp";
+      const date=document.createElement("td");date.textContent=dateLabel(x.quarter);
+      const tr=document.createElement("tr");tr.append(company,fii,dii,fv,dv,profile,date);body.append(tr);
+    });
+    const chartRows=opposing.slice(0,8);
+    drawGroupedBarChart("disagreement-chart",chartRows.map(x=>{
+      const sec=state.securityByIsin.get(x.isin);return sec?.nse_symbol||x.name||x.isin;
+    }),[
+      {name:"FII stake change",color:"#159b82",values:chartRows.map(x=>Number(x.fii))},
+      {name:"DII stake change",color:"#d49a45",values:chartRows.map(x=>Number(x.dii))}
+    ],{width:1100,height:340,valueFormat:v=>(v>0?"+":"")+Number(v).toFixed(2)+" pp"});
+  }
+
   async function loadRankingMovement() {
     const body=$("#ranking-history-body");
     if(!body)return;
@@ -1575,6 +1620,7 @@
   $("#screener-investor")?.addEventListener("change",renderScreener);
   $("#opportunity-search")?.addEventListener("input",()=>renderOpportunityRadar(state.screenRows));
   $("#opportunity-sort")?.addEventListener("change",()=>renderOpportunityRadar(state.screenRows));
+  $("#disagreement-search")?.addEventListener("input",()=>renderInstitutionalDisagreement(state.screenRows));
   $("#opportunity-export")?.addEventListener("click",()=>{
     const rows=state.opportunityRows||[];
     downloadCsv("institutional-opportunity-radar.csv",[
