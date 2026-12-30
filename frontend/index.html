@@ -12,7 +12,7 @@
 <title>Institutional Lens | India</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261230-19"></head><body data-page="home">
+<link rel="stylesheet" href="/styles.css?v=20261230-22"></head><body data-page="home">
 <header class="topbar"><a class="brand" href="/"><span class="brand-icon">IL</span><span class="brand-name">Institutional <b>Lens</b><small>INDIA MARKETS</small></span></a>
 <nav id="primary-nav"><a href="/">Dashboard</a><a href="/stocks/">Stocks</a><a href="/funds/">Funds</a><a href="/screeners/">Screeners</a><a href="/portfolios/">Portfolios</a><a href="/aum/">AUM trends</a><a href="/flows/">Market flows</a><a href="/methodology/">Methodology</a></nav>
 <div class="global-search" role="search">
@@ -24,7 +24,23 @@
 <div class="header-right"><span class="market-tag">INDIA · NSE</span><span class="status" id="connection-status"><i></i> Connecting</span></div></header>
 <main>
 <section class="hero" id="overview"><div class="hero-copy"><p class="eyebrow">INSTITUTIONAL OWNERSHIP & PORTFOLIO INTELLIGENCE</p><h1>See where the<br><span>big money moves.</span></h1><p class="hero-sub">Track disclosed FII and DII ownership, mutual-fund portfolio changes, and market-wide institutional flows in one research workspace.</p><div class="hero-buttons"><a class="btn btn-primary" href="#stock-lab">Explore a stock ↗</a><a class="btn btn-plain" href="#stock-screener">Find institutional buying</a></div></div>
-<div class="hero-side"><div class="hero-side-top"><span>DATA AS OF</span><strong id="dashboard-asof">Connecting to live records…</strong></div><div class="hero-side-main"><div class="signal-dot"></div><div><strong id="dashboard-state">Building live picture</strong><p>Published disclosures · calculated changes · source dates retained</p></div></div><div class="hero-side-bottom"><span>Latest ownership quarter</span><b id="quarter-range">—</b></div></div></section>
+<div class="hero-side hero-terminal-visual">
+<div class="hero-side-top"><span>LIVE RESEARCH TERMINAL</span><strong id="dashboard-asof">Connecting to live records…</strong></div>
+<div class="terminal-art">
+<div class="terminal-art-head"><span>INSTITUTIONAL SIGNAL MAP</span><span class="terminal-live"><i></i> DATA-LINKED</span></div>
+<svg class="terminal-art-chart" viewBox="0 0 520 188" role="img" aria-label="Illustrative institutional ownership chart and signal matrix">
+<defs><linearGradient id="terminalFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#41d7bd" stop-opacity=".34"/><stop offset="1" stop-color="#41d7bd" stop-opacity="0"/></linearGradient><linearGradient id="terminalBlue" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#4e8bff"/><stop offset="1" stop-color="#55d9c2"/></linearGradient></defs>
+<g opacity=".22" stroke="#8eb2c6" stroke-width="1"><path d="M12 28H508M12 72H508M12 116H508M12 160H508"/><path d="M76 12V174M156 12V174M236 12V174M316 12V174M396 12V174M476 12V174"/></g>
+<path d="M12 138 C48 130 63 142 91 118 S139 124 164 94 S211 112 236 82 S284 90 311 63 S360 78 388 53 S440 61 470 34 S492 36 508 23 L508 174 L12 174Z" fill="url(#terminalFill)"/>
+<path d="M12 138 C48 130 63 142 91 118 S139 124 164 94 S211 112 236 82 S284 90 311 63 S360 78 388 53 S440 61 470 34 S492 36 508 23" fill="none" stroke="url(#terminalBlue)" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M12 153 C52 145 76 150 102 139 S151 144 177 127 S223 131 252 113 S299 119 327 104 S373 107 403 88 S450 94 478 78 S496 81 508 71" fill="none" stroke="#d6a65e" stroke-width="2" stroke-dasharray="5 5" opacity=".9"/>
+<g fill="#62e0c7"><circle cx="164" cy="94" r="3.5"/><circle cx="311" cy="63" r="3.5"/><circle cx="470" cy="34" r="3.5"/></g>
+<g fill="#a6c0d1" font-size="9" font-family="DM Sans, sans-serif"><text x="14" y="184">Q1</text><text x="166" y="184">Q2</text><text x="318" y="184">Q3</text><text x="486" y="184">Q4</text></g>
+</svg>
+<div class="terminal-art-bottom"><div><span class="terminal-art-label">OWNERSHIP TREND</span><b>Quarterly disclosures</b></div><div class="terminal-matrix" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="terminal-art-key"><span><i class="key-teal"></i>FII / FPI</span><span><i class="key-gold"></i>DII</span></div></div>
+</div>
+<div class="hero-side-main"><div class="signal-dot"></div><div><strong id="dashboard-state">Building live picture</strong><p>Published disclosures · calculated changes · source dates retained</p></div></div>
+<div class="hero-side-bottom"><span>Latest ownership quarter</span><b id="quarter-range">—</b></div></div></section>
 <section class="kpi-grid">
 <article class="kpi"><div class="kpi-label">Stocks with ownership history</div><strong id="kpi-stocks">—</strong><small id="kpi-stocks-note">NSE-listed stocks tracked</small></article>
 <article class="kpi"><div class="kpi-label">Latest stock-disclosure rows</div><strong id="kpi-records">—</strong><small id="kpi-records-note">FII, DII and MF categories</small></article>
