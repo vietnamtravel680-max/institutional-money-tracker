@@ -976,7 +976,7 @@
       const tr=document.createElement("tr");
       tr.append(first,scoreCell,signal,cell(x.added),cell(x.increased),cell(x.reduced),cell(x.exited),cell((value>0?"+":"")+fmt(value,1)),cell(x.active));
       tr.className="stock-row";tr.dataset.isin=x.isin;
-      tr.title="Breadth score "+x.score+"/100 · "+x.up+" funds up, "+x.down+" funds down · "+x.active+" active comparable funds.";
+      tr.title="Breadth score "+x.score+"/100 · "+x.up+" funds up, "+x.down+" funds down · "+x.active+" funds with a reported movement.";
       body.append(tr);
     });
     const chart=metrics.filter(x=>x.up>x.down).sort((a,b)=>(b.up-b.down)-(a.up-a.down)).slice(0,8);
