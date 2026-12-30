@@ -268,11 +268,11 @@ try {
       !await page.locator("#opportunity-export").count())
     throw new Error("Opportunity radar search, sort or export controls are missing.");
   await page.locator("#opportunity-sort").evaluate(el=>{el.value="net_value";el.dispatchEvent(new Event("change",{bubbles:true}));});
-  await page.locator("#opportunity-search").fill("no-company-should-match-987");
+  await page.locator("#opportunity-search").evaluate(el=>{el.value="no-company-should-match-987";el.dispatchEvent(new Event("input",{bubbles:true}));});
   const noMatchText=await page.locator("#opportunity-radar-body").innerText();
   if(!noMatchText.includes("No positive, comparable institutional signals match this search"))
     throw new Error("Opportunity radar company search did not filter the table.");
-  await page.locator("#opportunity-search").fill("");
+  await page.locator("#opportunity-search").evaluate(el=>{el.value="";el.dispatchEvent(new Event("input",{bubbles:true}));});
   const csvDownload=page.waitForEvent("download");
   await page.locator("#opportunity-export").click();
   const downloadedCsv=await csvDownload;
