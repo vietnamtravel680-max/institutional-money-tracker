@@ -1206,6 +1206,22 @@
     show("portfolio-amc-body",amcRows,3,x=>{const tr=document.createElement("tr");tr.append(cell(x.name),cell(x.count),cell(fmt(x.aum/1e7,1)));return tr;});
     const changes=(state.portfolioChangeRows||[]).filter(x=>Number(x.increased_funds||0)+Number(x.funds_added||0)>Number(x.reduced_funds||0)+Number(x.funds_exited||0)).sort((a,b)=>(Number(b.increased_funds||0)+Number(b.funds_added||0)-Number(b.reduced_funds||0)-Number(b.funds_exited||0))-(Number(a.increased_funds||0)+Number(a.funds_added||0)-Number(a.reduced_funds||0)-Number(a.funds_exited||0)));
     show("portfolio-breadth-leaders-body",changes,3,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.increased_funds,0)+" / "+fmt(x.reduced_funds,0)),cell((Number(x.net_value_inr||0)>0?"+":"")+fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
+    const allChanges=[...(state.portfolioChangeRows||[])].filter(x=>x.isin);
+    const netBreadth=x=>Number(x.increased_funds||0)+Number(x.funds_added||0)-Number(x.reduced_funds||0)-Number(x.funds_exited||0);
+    const emerging=holdings.filter(x=>Number(x.fund_count||0)>=2&&Number(x.fund_count||0)<=9)
+      .map(x=>({...x,move:allChanges.find(c=>c.isin===x.isin)}))
+      .filter(x=>x.move&&netBreadth(x.move)>0)
+      .sort((a,b)=>netBreadth(b.move)-netBreadth(a.move)||Number(b.fund_count)-Number(a.fund_count));
+    show("portfolio-emerging-body",emerging,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.fund_count,0)),cell("+"+fmt(netBreadth(x.move),0)),cell(fmt(Number(x.market_value_inr||0)/1e7,1)));return tr;});
+    const entries=allChanges.filter(x=>Number(x.funds_added||0)>0)
+      .sort((a,b)=>Number(b.funds_added||0)-Number(a.funds_added||0)||netBreadth(b)-netBreadth(a));
+    show("portfolio-new-entries-body",entries,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.funds_added,0)),cell(fmt(x.funds_exited,0)),cell((netBreadth(x)>0?"+":"")+fmt(netBreadth(x),0)));return tr;});
+    const divergence=allChanges.filter(x=>netBreadth(x)!==0&&Number(x.net_value_inr||0)!==0&&Math.sign(netBreadth(x))!==Math.sign(Number(x.net_value_inr||0)))
+      .sort((a,b)=>Math.abs(netBreadth(b))-Math.abs(netBreadth(a)));
+    show("portfolio-divergence-body",divergence,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(netBreadth(x)>0?"More funds adding":"More funds reducing"),cell((Number(x.net_value_inr)>0?"+":"")+fmt(Number(x.net_value_inr||0)/1e7,1)),cell("Review price / size effects"));return tr;});
+    const reversals=allChanges.filter(x=>Number(x.funds_exited||0)+Number(x.reduced_funds||0)>Number(x.funds_added||0)+Number(x.increased_funds||0))
+      .sort((a,b)=>(Number(b.funds_exited||0)+Number(b.reduced_funds||0)-Number(b.funds_added||0)-Number(b.increased_funds||0))-(Number(a.funds_exited||0)+Number(a.reduced_funds||0)-Number(a.funds_added||0)-Number(a.increased_funds||0)));
+    show("portfolio-reversal-body",reversals,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.reduced_funds,0)),cell(fmt(x.funds_exited,0)),cell(fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
     const asof=$("#portfolio-intelligence-asof");if(asof)asof.textContent=state.portfolioHoldingMonth?"PORTFOLIO · "+dateLabel(state.portfolioHoldingMonth):"Latest available month";
   }
   function renderPortfolioRows(rows, type) {
