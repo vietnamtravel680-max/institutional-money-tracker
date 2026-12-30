@@ -1230,6 +1230,19 @@
     const reversals=allChanges.filter(x=>Number(x.funds_exited||0)+Number(x.reduced_funds||0)>Number(x.funds_added||0)+Number(x.increased_funds||0))
       .sort((a,b)=>(Number(b.funds_exited||0)+Number(b.reduced_funds||0)-Number(b.funds_added||0)-Number(b.increased_funds||0))-(Number(a.funds_exited||0)+Number(a.reduced_funds||0)-Number(a.funds_added||0)-Number(a.increased_funds||0)));
     show("portfolio-reversal-body",reversals,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.reduced_funds,0)),cell(fmt(x.funds_exited,0)),cell(fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
+
+    // Additional decision-support panels: all metrics derive from disclosed monthly data.
+    const totalValue=holdings.reduce((sum,x)=>sum+Math.max(0,Number(x.market_value_inr||0)),0);
+    const concentration=[...holdings].sort(byValue).slice(0,10).map(x=>({...x,share:totalValue>0?Number(x.market_value_inr||0)/totalValue*100:null}));
+    show("portfolio-concentration-body",concentration,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.fund_count,0)),cell(fmt(Number(x.market_value_inr||0)/1e7,1)),cell(x.share==null?"—":fmt(x.share,2)+"%"));return tr;});
+    const conviction=[...allChanges].sort((a,b)=>Math.abs(netBreadth(b))-Math.abs(netBreadth(a))).slice(0,12);
+    show("portfolio-conviction-body",conviction,4,x=>{const tr=document.createElement("tr");const n=netBreadth(x);tr.append(stockLink(x),cell(fmt(x.increased_funds,0)),cell(fmt(x.reduced_funds,0)),cell((n>0?"+":"")+fmt(n,0)));return tr;});
+    const consensus=allChanges.filter(x=>Number(x.increased_funds||0)>=3&&Number(x.net_value_inr||0)>0&&netBreadth(x)>0)
+      .sort((a,b)=>netBreadth(b)-netBreadth(a)||Number(b.net_value_inr||0)-Number(a.net_value_inr||0));
+    show("portfolio-consensus-body",consensus,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.increased_funds,0)+" funds adding"),cell("+"+fmt(netBreadth(x),0)),cell("+"+fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
+    const cooling=[...allChanges].filter(x=>Number(x.reduced_funds||0)+Number(x.funds_exited||0)>0)
+      .sort((a,b)=>(Number(b.reduced_funds||0)+Number(b.funds_exited||0))-(Number(a.reduced_funds||0)+Number(a.funds_exited||0)));
+    show("portfolio-cooling-body",cooling,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.reduced_funds,0)),cell(fmt(x.funds_exited,0)),cell((Number(x.net_value_inr||0)>0?"+":"")+fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
     const asof=$("#portfolio-intelligence-asof");if(asof)asof.textContent=state.portfolioHoldingMonth?"PORTFOLIO · "+dateLabel(state.portfolioHoldingMonth):"Latest available month";
   }
   function renderPortfolioRows(rows, type) {
