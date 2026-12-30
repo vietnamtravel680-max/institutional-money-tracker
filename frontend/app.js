@@ -1284,9 +1284,70 @@
     const cooling=[...allChanges].filter(x=>Number(x.reduced_funds||0)+Number(x.funds_exited||0)>0)
       .sort((a,b)=>(Number(b.reduced_funds||0)+Number(b.funds_exited||0))-(Number(a.reduced_funds||0)+Number(a.funds_exited||0)));
     show("portfolio-cooling-body",cooling,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.reduced_funds,0)),cell(fmt(x.funds_exited,0)),cell((Number(x.net_value_inr||0)>0?"+":"")+fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
+
+    renderOpportunityCockpit(holdings,allChanges);
     renderOwnershipAtlas(holdings,allChanges);
     const asof=$("#portfolio-intelligence-asof");if(asof)asof.textContent=state.portfolioHoldingMonth?"PORTFOLIO · "+dateLabel(state.portfolioHoldingMonth):"Latest available month";
   }
+
+  function renderOpportunityCockpit(holdings,changes) {
+    const host=$("#opportunity-cockpit");
+    if(!host)return;
+    const rows=(changes||[]).filter(x=>x.isin).map(x=>{
+      const up=Number(x.increased_funds||0)+Number(x.funds_added||0);
+      const down=Number(x.reduced_funds||0)+Number(x.funds_exited||0);
+      const active=up+down;
+      const breadth=active?(up-down)/active:0;
+      const value=Number(x.net_value_inr||0);
+      const holder=holdings.find(h=>h.isin===x.isin);
+      const fundCount=Number(holder?.fund_count||0);
+      const score=Math.round(Math.max(0,Math.min(100,50+35*breadth+15*Math.tanh(value/Math.max(1,Math.abs(value)*2)))));
+      return {...x,up,down,active,breadth,value,fundCount,score};
+    }).filter(x=>x.active>0);
+    const leaders=rows.filter(x=>x.breadth>0&&x.value>0).sort((a,b)=>b.score-a.score||b.value-a.value);
+    const exits=rows.filter(x=>x.breadth<0).sort((a,b)=>a.score-b.score||a.breadth-b.breadth);
+    const breadthPositive=rows.filter(x=>x.breadth>0).length;
+    const valuePositive=rows.filter(x=>x.value>0).length;
+    const el=id=>$("#"+id);
+    const set=(id,value)=>{if(el(id))el(id).textContent=String(value);};
+    set("opportunity-positive",breadthPositive.toLocaleString("en-IN"));
+    set("opportunity-value-positive",valuePositive.toLocaleString("en-IN"));
+    set("opportunity-confirmed",leaders.filter(x=>x.up>=3&&x.fundCount>=3).length.toLocaleString("en-IN"));
+    set("opportunity-negative",exits.length.toLocaleString("en-IN"));
+    set("opportunity-asof",state.portfolioChangeMonth?"MONTHLY DATA · "+dateLabel(state.portfolioChangeMonth):"WAITING FOR MONTHLY DATA");
+    const name=x=>{const sec=state.securityByIsin.get(x.isin);return sec?.nse_symbol||sec?.security_name||x.security_name||x.isin;};
+    const link=x=>{const sec=state.securityByIsin.get(x.isin);const a=document.createElement("a");a.textContent=name(x);if(sec)a.href="/stocks/?symbol="+encodeURIComponent(sec.nse_symbol||sec.isin);else a.href="#";return a;};
+    const tbody=el("opportunity-ranked-body");
+    if(tbody){tbody.replaceChildren();leaders.slice(0,12).forEach(x=>{const tr=document.createElement("tr");const td=document.createElement("td");td.append(link(x));tr.append(td,cell(x.score+"/100"),cell(x.up+" / "+x.down),cell(x.fundCount),cell((x.value>0?"+":"")+fmt(x.value/1e7,1)));tbody.append(tr);});if(!leaders.length)emptyRow(tbody,5,"No positive breadth and positive reported-value signals in this month.");}
+    const chart=el("opportunity-scatter");
+    if(chart){
+      chart.replaceChildren();
+      const W=900,H=330,L=58,R=24,T=22,B=48,pw=W-L-R,ph=H-T-B;
+      chart.setAttribute("viewBox","0 0 "+W+" "+H);
+      const maxBreadth=1,minBreadth=-1;
+      const values=rows.map(x=>x.value/1e7);
+      const maxValue=Math.max(1,...values.map(Math.abs));
+      const xAt=v=>L+(v-minBreadth)/2*pw;
+      const yAt=v=>T+(maxValue-v)/(2*maxValue)*ph;
+      for(let i=0;i<=4;i++){const y=T+ph*i/4;chart.append(svgEl("line",{x1:L,x2:W-R,y1:y,y2:y,class:"gridline"}));}
+      chart.append(svgEl("line",{x1:xAt(0),x2:xAt(0),y1:T,y2:H-B,class:"chart-zero"}));
+      chart.append(svgEl("line",{x1:L,x2:W-R,y1:yAt(0),y2:yAt(0),class:"chart-zero"}));
+      chart.append(svgEl("text",{x:L,y:H-12,class:"axis-text"},"More funds reducing"));
+      chart.append(svgEl("text",{x:W-R,y:H-12,"text-anchor":"end",class:"axis-text"},"More funds adding"));
+      chart.append(svgEl("text",{x:L,y:13,class:"axis-text"},"Positive reported value change ↑"));
+      chart.append(svgEl("text",{x:L,y:H-30,class:"axis-text"},"Each dot = one stock · value change is price-affected, not cash flow"));
+      rows.slice().sort((a,b)=>b.fundCount-a.fundCount).slice(0,180).forEach(x=>{
+        const circle=svgEl("circle",{cx:xAt(x.breadth),cy:yAt(x.value/1e7),r:Math.max(3,Math.min(9,3+Math.sqrt(x.fundCount))),fill:x.breadth>0?"#159b82":"#d66b75",opacity:.78,stroke:"#fff","stroke-width":1});
+        const sec=state.securityByIsin.get(x.isin);
+        circle.append(svgEl("title",{},name(x)+" · "+x.up+" adding / "+x.down+" reducing · "+fmt(x.value/1e7,1)+" Cr reported value change"));
+        if(sec)circle.addEventListener("click",()=>{location.href="/stocks/?symbol="+encodeURIComponent(sec.nse_symbol||sec.isin);});
+        chart.append(circle);
+      });
+    }
+    const topNote=el("opportunity-method");
+    if(topNote)topNote.textContent="Screening score = 50 baseline + 35 × net fund breadth ratio, adjusted by a bounded reported-value direction term. It ranks disclosed portfolio breadth, not expected return. Market-price effects and corporate actions can move reported values.";
+  }
+
   function renderPortfolioRows(rows, type) {
     if(type==="changes"){
       state.portfolioChangeRows=rows||[];
