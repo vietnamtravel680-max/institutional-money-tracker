@@ -205,7 +205,7 @@ try {
     meta:document.querySelector("#ranking-history-meta")?.textContent?.trim()||"",
     summary:Array.from(document.querySelectorAll("#ranking-history-summary strong")).map(x=>x.textContent)
   }));
-  if(rankingHistoryMetrics.rows<90 || rankingHistoryMetrics.exitRows!==Number(rankingHistoryMetrics.summary[1]) || !/\\d{4}-\\d{2}-\\d{2} vs \\d{4}-\\d{2}-\\d{2}/.test(rankingHistoryMetrics.meta))
+  if(rankingHistoryMetrics.rows<90 || rankingHistoryMetrics.exitRows!==Number(rankingHistoryMetrics.summary[1]) || !/\d{4}-\d{2}-\d{2} vs \d{4}-\d{2}-\d{2}/.test(rankingHistoryMetrics.meta))
     throw new Error("Daily Top 100 ranking history did not load the latest two snapshots: "+JSON.stringify(rankingHistoryMetrics));
   await page.waitForFunction(()=>/100 selected from \d+ eligible schemes/.test(document.querySelector("#ranking-date")?.textContent||""),undefined,{timeout:60000});
   const fullRankingMeta=await page.locator("#ranking-date").textContent();
