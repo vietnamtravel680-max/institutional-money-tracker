@@ -470,7 +470,11 @@
     const diiStrong=rows.filter(x=>x.dii>=0.5&&x.diiValue!=null&&x.diiValue>0).sort((a,b)=>Number(b.diiValue)-Number(a.diiValue));
     const mfStrong=rows.filter(x=>x.mf!=null&&x.mf>=0.25&&x.mfValue!=null&&x.mfValue>0).sort((a,b)=>Number(b.mfValue)-Number(a.mfValue));
     const highBase=rows.filter(x=>x.latestFii!=null&&x.latestDii!=null&&Number(x.latestFii)+Number(x.latestDii)>=20&&x.net>0).sort((a,b)=>(Number(b.latestFii)+Number(b.latestDii))-(Number(a.latestFii)+Number(a.latestDii)));
-    const sets=[["consensus",consensus],["quiet",quiet],["exit",exits],["value",value],["fii-led",fiiLed],["dii-led",diiLed],["divergence",divergence],["mf-led",mfLed],["fii-strong",fiiStrong],["dii-strong",diiStrong],["mf-strong",mfStrong],["high-base",highBase]];
+    const fiiExit=rows.filter(x=>x.fii<=-0.5&&x.fiiValue!=null&&x.fiiValue<0).sort((a,b)=>Number(a.fiiValue)-Number(b.fiiValue));
+    const diiExit=rows.filter(x=>x.dii<=-0.5&&x.diiValue!=null&&x.diiValue<0).sort((a,b)=>Number(a.diiValue)-Number(b.diiValue));
+    const mfExit=rows.filter(x=>x.mf!=null&&x.mf<=-0.25&&x.mfValue!=null&&x.mfValue<0).sort((a,b)=>Number(a.mfValue)-Number(b.mfValue));
+    const jointExit=rows.filter(x=>x.fii<=-0.25&&x.dii<=-0.25&&x.netValue!=null&&x.netValue<0).sort((a,b)=>Number(a.netValue)-Number(b.netValue));
+    const sets=[["consensus",consensus],["quiet",quiet],["exit",exits],["value",value],["fii-led",fiiLed],["dii-led",diiLed],["divergence",divergence],["mf-led",mfLed],["fii-strong",fiiStrong],["dii-strong",diiStrong],["mf-strong",mfStrong],["high-base",highBase],["fii-exit",fiiExit],["dii-exit",diiExit],["mf-exit",mfExit],["joint-exit",jointExit]];
     const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=String(v);};
     const latest=rows.map(x=>x.quarter).filter(Boolean).sort().slice(-1)[0];
     set("signal-lab-asof",latest?"DISCLOSURE · "+dateLabel(latest):"No comparable data");
@@ -482,7 +486,7 @@
         const sec=state.securityByIsin.get(x.isin),symbol=sec?.nse_symbol||"";
         const company=document.createElement("td");
         if(symbol){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(symbol);a.textContent=(x.name||symbol)+" · "+symbol;company.append(a);}else company.textContent=x.name||x.isin;
-        const cells=key==="quiet"||key==="mf-led"?[company,pp(x.fii),pp(x.dii),pp(x.mf)]:key==="value"?[company,pp(x.net),x.fiiValue==null?"—":moneyCr(x.fiiValue),x.diiValue==null?"—":moneyCr(x.diiValue)]:key==="dii-led"?[company,pp(x.dii),pp(x.fii),x.netValue==null?"—":moneyCr(x.netValue)]:key==="divergence"?[company,pp(x.fii),pp(x.dii),fmt(Math.abs(x.fii-x.dii),2)+" pp"]:key==="fii-strong"?[company,pp(x.fii),pp(x.dii),moneyCr(x.fiiValue)]:key==="dii-strong"?[company,pp(x.dii),pp(x.fii),moneyCr(x.diiValue)]:key==="mf-strong"?[company,pp(x.mf),pp(x.dii),moneyCr(x.mfValue)]:key==="high-base"?[company,pct(x.latestFii),pct(x.latestDii),pp(x.net)]:[company,pp(x.fii),pp(x.dii),x.netValue==null?"—":moneyCr(x.netValue)];
+        const cells=key==="quiet"||key==="mf-led"?[company,pp(x.fii),pp(x.dii),pp(x.mf)]:key==="value"?[company,pp(x.net),x.fiiValue==null?"—":moneyCr(x.fiiValue),x.diiValue==null?"—":moneyCr(x.diiValue)]:key==="dii-led"?[company,pp(x.dii),pp(x.fii),x.netValue==null?"—":moneyCr(x.netValue)]:key==="divergence"?[company,pp(x.fii),pp(x.dii),fmt(Math.abs(x.fii-x.dii),2)+" pp"]:key==="fii-strong"?[company,pp(x.fii),pp(x.dii),moneyCr(x.fiiValue)]:key==="dii-strong"?[company,pp(x.dii),pp(x.fii),moneyCr(x.diiValue)]:key==="mf-strong"?[company,pp(x.mf),pp(x.dii),moneyCr(x.mfValue)]:key==="high-base"?[company,pct(x.latestFii),pct(x.latestDii),pp(x.net)]:key==="fii-exit"?[company,pp(x.fii),pp(x.dii),moneyCr(x.fiiValue)]:key==="dii-exit"?[company,pp(x.dii),pp(x.fii),moneyCr(x.diiValue)]:key==="mf-exit"?[company,pp(x.mf),pp(x.dii),moneyCr(x.mfValue)]:key==="joint-exit"?[company,pp(x.fii),pp(x.dii),moneyCr(x.netValue)]:[company,pp(x.fii),pp(x.dii),x.netValue==null?"—":moneyCr(x.netValue)];
         const tr=document.createElement("tr");cells.forEach(c=>{const td=c instanceof HTMLElement?c:document.createElement("td");if(!(c instanceof HTMLElement))td.textContent=c;tr.append(td);});body.append(tr);
       });
     });
