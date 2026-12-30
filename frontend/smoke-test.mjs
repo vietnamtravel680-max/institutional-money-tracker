@@ -133,9 +133,11 @@ try {
   const invalidPlan=await page.evaluate(()=>({
     quantity:document.querySelector("#plan-quantity")?.textContent?.trim(),
     loss:document.querySelector("#plan-loss")?.textContent?.trim(),
-    warning:document.querySelector("#plan-warning")?.textContent?.trim()
+    warning:document.querySelector("#plan-warning")?.textContent?.trim(),
+    expectancy:document.querySelector("#plan-expectancy")?.textContent?.trim(),
+    expectedReturn:document.querySelector("#plan-expected-return")?.textContent?.trim()
   }));
-  if(invalidPlan.quantity!=="—" || invalidPlan.loss!=="—" || !/costs equal or exceed/i.test(invalidPlan.warning||""))
+  if(invalidPlan.quantity!=="—" || invalidPlan.loss!=="—" || invalidPlan.expectancy!=="—" || invalidPlan.expectedReturn!=="—" || !/costs equal or exceed/i.test(invalidPlan.warning||""))
     throw new Error("Position sizing did not clear stale values for an invalid net target: "+JSON.stringify(invalidPlan));
   await page.locator("#plan-cost").fill("2");
 
