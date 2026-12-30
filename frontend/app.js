@@ -914,6 +914,7 @@
     state.portfolioChangeMonth=reportMonth;
     state.portfolioChangeFundCount=changeCoverage[0]?.fund_count??null;
     renderPortfolioRows(changeRows,"changes");
+    loadFavouriteMomentum();
     const coverageCount=Number(changeCoverage[0]?.fund_count??0);
     const coverageSummary=coverageCount===100
       ?"All 100 tracked funds have both adjacent-month snapshots."
@@ -1040,6 +1041,50 @@
     const date=state.portfolioChangeMonth;
     const fundCoverage=state.portfolioChangeFundCount==null?"—":state.portfolioChangeFundCount+"/100";
     $("#portfolio-coverage-note").textContent="Monthly comparison "+(date?dateLabel(date):"—")+" · "+filtered.length+" stocks shown · "+fundCoverage+" funds have comparable NSE-equity positions in adjacent months. Funds with only foreign or non-NSE holdings are outside this stock comparison, not treated as zero. Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change with position value within ±25%; they are not proof of a corporate action.";
+  }
+
+  async function loadFavouriteMomentum() {
+    const body=$("#mf-favourites-body");
+    if(!body)return;
+    try{
+      const rows=await getJson("rpc/get_top100_favourite_momentum");
+      const visible=(rows||[]).map(x=>({...x,
+        positive:Number(x.positive_breadth_months||0),
+        months:Number(x.report_months||0),
+        value:Number(x.net_reported_value_change_inr||0)
+      })).sort((a,b)=>b.positive-a.positive||b.value-a.value).slice(0,18);
+      body.replaceChildren();
+      const latest=visible[0]?.latest_report_month;
+      const asof=$("#mf-favourites-asof");
+      if(asof)asof.textContent=latest?"LATEST · "+dateLabel(latest):"No comparable history";
+      if(!visible.length){
+        emptyRow(body,8,"Not enough comparable monthly fund history is available yet.");
+        drawGroupedBarChart("mf-favourites-chart",[],[],{});
+        return;
+      }
+      visible.forEach(x=>{
+        const sec=state.securityByIsin.get(x.isin);
+        const name=(sec?.security_name||sec?.issuer_name||x.security_name||x.isin);
+        const first=cell(name+(sec?.nse_symbol?" · "+sec.nse_symbol:""));
+        first.style.fontWeight="800";
+        const latestBreadth=Number(x.latest_up_funds||0)+" / "+Number(x.latest_down_funds||0);
+        const valueCr=x.value/1e7;
+        const tr=appendRow(body,[first,x.positive+" / "+x.months,latestBreadth,
+          fmt(x.total_new_entries,0),fmt(x.total_exits,0),fmt(x.total_increases,0),
+          fmt(x.total_reductions,0),(valueCr>0?"+":"")+fmt(valueCr,1)]);
+        tr.className="stock-row";tr.dataset.isin=x.isin;
+        tr.title="Positive breadth in "+x.positive+" of "+x.months+" available months. Movement counts are events across months.";
+      });
+      const chart=visible.slice(0,8);
+      drawGroupedBarChart("mf-favourites-chart",chart.map(x=>{
+        const sec=state.securityByIsin.get(x.isin);return sec?.nse_symbol||sec?.security_name||x.security_name||x.isin;
+      }),[{name:"Months with positive breadth",color:"#159b82",values:chart.map(x=>x.positive)}],
+      {height:280,valueFormat:v=>fmt(v,0)});
+    }catch(error){
+      console.error("Favourite momentum unavailable",error);
+      emptyRow(body,8,"Three-month favourites could not be loaded. The monthly radar remains available.");
+      const asof=$("#mf-favourites-asof");if(asof)asof.textContent="Temporarily unavailable";
+    }
   }
 
   function renderPortfolioRows(rows, type) {
@@ -1498,6 +1543,10 @@
   });
 
   $("#stock-fund-change-filter")?.addEventListener("change",renderStockFundChangeTable);
+  $("#mf-favourites-body")?.addEventListener("click",e=>{
+    const tr=e.target.closest("tr[data-isin]");
+    if(tr)openStockResearch(state.securities.find(x=>x.isin===tr.dataset.isin)||{isin:tr.dataset.isin});
+  });
   $("#stock-fund-change-body")?.addEventListener("click",e=>{
     const tr=e.target.closest("tr[data-scheme-code]");
     if(tr?.dataset.schemeCode)window.location.href="/funds/?scheme="+encodeURIComponent(tr.dataset.schemeCode);
