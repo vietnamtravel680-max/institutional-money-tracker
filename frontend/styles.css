@@ -1065,3 +1065,22 @@ body[data-page="screeners"] #signal-lab .signal-advanced-grid .table-card:hover{
 .premium-insight-card table th{background:#eaf0f7;color:#334963;font-size:9px}
 .premium-insight-card table td{color:#263a52;font-weight:600}
 .premium-insight-card .mini-method{margin:0;padding:11px 18px 15px;border-top:1px solid #e6edf4;color:#687b91;font-size:10px;line-height:1.5}
+
+/* Institutional Lens · fund overlap visual analytics */
+.fund-overlap-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:16px 0 20px}
+.overlap-visual-card{min-width:0;padding:17px 18px;border:1px solid #d9e4ef;border-radius:13px;background:linear-gradient(145deg,#fff,#f5f9fd);box-shadow:0 8px 20px rgba(20,45,72,.055);color:#1b3048}
+.overlap-visual-kicker{display:block;color:#168c86;font-size:9px;font-weight:900;letter-spacing:1.35px}
+.overlap-visual-card h4{margin:5px 0;color:#172d45;font:800 15px Manrope,sans-serif}
+.overlap-visual-card p{margin:0 0 13px;color:#667a91;font-size:10px;line-height:1.5}
+.overlap-gauge-track,.overlap-split-track,.overlap-unique-track{height:11px;display:flex;overflow:hidden;border-radius:99px;background:#e5edf5}
+.overlap-gauge-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#1b9b91,#397bd4)}
+.overlap-gauge-value{display:block;margin-top:8px;color:#163d57;font-size:22px;font-weight:850;font-variant-numeric:tabular-nums}
+.overlap-split-line,.overlap-common-line{display:grid;grid-template-columns:64px minmax(40px,1fr) auto;align-items:center;gap:9px;margin:11px 0;font-size:10px;color:#334a63}
+.overlap-split-track{height:9px}.overlap-split-track i{background:#1b9b91}.overlap-split-track b{background:#e7ad54}
+.overlap-split-line strong,.overlap-common-line strong{font-size:10px;color:#223b55;white-space:nowrap}
+.overlap-common-line{grid-template-columns:minmax(65px,1fr) minmax(55px,1.2fr) auto;margin:8px 0}
+.overlap-common-line>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.overlap-dual-bars{display:grid;gap:3px}.overlap-dual-bars i,.overlap-dual-bars b{height:5px;border-radius:8px;display:block}.overlap-bar-a{background:#188f89}.overlap-bar-b{background:#4779ca}
+.overlap-unique-track{margin:15px 0 9px}.overlap-unique-track i{background:#188f89}.overlap-unique-track b{background:#e7ad54}
+.overlap-unique-key{font-size:10px;color:#526a82}
+@media(max-width:760px){.fund-overlap-visuals{grid-template-columns:1fr}.overlap-visual-card{padding:15px}}
