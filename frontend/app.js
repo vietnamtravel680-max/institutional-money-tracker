@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], opportunityRows: [], opportunitySort: "score", monthlyCategoryAum: [], monthlyAumSelection: "__ALL__", rankingPoolDate: null, rankingPoolCount: null, rankingPoolLoading: false };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioLatestHoldings: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], opportunityRows: [], opportunitySort: "score", monthlyCategoryAum: [], monthlyAumSelection: "__ALL__", rankingPoolDate: null, rankingPoolCount: null, rankingPoolLoading: false };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -969,6 +969,7 @@
       getJson("rpc/get_top100_holdings_coverage?p_report_month="+encodeURIComponent(reportMonth)).catch(()=>[])
     ]);
     state.portfolioHoldingMonth=reportMonth;
+    state.portfolioLatestHoldings=holdingRows||[];
     renderPortfolioRows(holdingRows,"holdings");
     renderPortfolioIntelligence(holdingRows);
     if($("#portfolio-date"))$("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
@@ -987,7 +988,7 @@
     state.portfolioChangeMonth=reportMonth;
     state.portfolioChangeFundCount=changeCoverage[0]?.fund_count??null;
     renderPortfolioRows(changeRows,"changes");
-    renderPortfolioIntelligence([]);
+    renderPortfolioIntelligence(state.portfolioLatestHoldings||[]);
     loadFavouriteMomentum();
     const coverageCount=Number(changeCoverage[0]?.fund_count??0);
     const coverageSummary=coverageCount===100
