@@ -443,7 +443,8 @@
     const sort=$("#opportunity-sort")?.value||state.opportunitySort||"score";
     state.opportunitySort=sort;
     const filtered=rows.filter(x=>!search||x.name.toLowerCase().includes(search)||(state.securityByIsin.get(x.isin)?.nse_symbol||"").toLowerCase().includes(search));
-    filtered.sort((a,b)=>sort==="net_value"?Number(b.netValue??-Infinity)-Number(a.netValue??-Infinity):sort==="net_pp"?Number(b.net??-Infinity)-Number(a.net??-Infinity):b.signalScore-a.signalScore);\n    const positive=rows.filter(x=>x.net>0).length;
+    filtered.sort((a,b)=>sort==="net_value"?Number(b.netValue??-Infinity)-Number(a.netValue??-Infinity):sort==="net_pp"?Number(b.net??-Infinity)-Number(a.net??-Infinity):b.signalScore-a.signalScore);
+    const positive=rows.filter(x=>x.net>0).length;
     const consensus=rows.filter(x=>x.consensus).length;
     const valueBacked=rows.filter(x=>x.hasValue&&x.netValue>0).length;
     const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=String(value);};
