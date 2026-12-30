@@ -954,3 +954,25 @@ body[data-page="home"] .topbar{box-shadow:0 4px 16px rgba(20,43,67,.045)}
 body[data-page="home"] nav a{transition:color .15s ease}
 @media(max-width:850px){body[data-page="home"] .hero{min-height:0;grid-template-columns:1fr;margin-top:10px;padding-top:42px;padding-bottom:40px;gap:25px}body[data-page="home"] .hero-side{max-width:560px}body[data-page="home"] #home-shortcuts{padding:22px 17px}}
 @media(max-width:560px){body[data-page="home"] .hero{margin-left:-16px;margin-right:-16px;border-radius:0 0 18px 18px;padding:36px 18px 32px}body[data-page="home"] .hero h1{font-size:43px;letter-spacing:-2px}body[data-page="home"] .hero-sub{font-size:13px}body[data-page="home"] .kpi-grid{grid-template-columns:1fr 1fr;gap:8px}body[data-page="home"] .kpi{padding:14px 13px}body[data-page="home"] .kpi strong{font-size:23px}body[data-page="home"] #home-shortcuts{padding:19px 12px}body[data-page="home"] .shortcut-grid{grid-template-columns:1fr 1fr;gap:8px}body[data-page="home"] .shortcut-card{min-height:155px;padding:16px 13px}body[data-page="home"] .shortcut-card b{font-size:15px}}
+
+/* ADVANCED PORTFOLIO INTELLIGENCE · 2026-12-30 */
+body[data-page="portfolios"] #portfolio-intelligence{position:relative;padding:34px 28px 27px;margin-top:38px;border:1px solid #cbdce8;border-radius:22px;background:radial-gradient(ellipse at 92% 0%,rgba(28,157,153,.12),transparent 34%),linear-gradient(145deg,#f8fbfd,#edf4f8 62%,#f7fafc);box-shadow:0 18px 48px rgba(17,48,73,.075);overflow:hidden}
+body[data-page="portfolios"] #portfolio-intelligence:before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:linear-gradient(90deg,#1b9b91,#3d7fce 55%,#6ac9b5)}
+body[data-page="portfolios"] #portfolio-intelligence .section-heading{position:relative}
+body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid{gap:15px}
+body[data-page="portfolios"] #portfolio-intelligence .table-card{border:1px solid #d9e5ed;border-radius:15px;background:linear-gradient(145deg,#fff,#fbfdff);box-shadow:0 8px 24px rgba(24,54,78,.055);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+body[data-page="portfolios"] #portfolio-intelligence .table-card:hover{transform:translateY(-3px);border-color:#9fc7d2;box-shadow:0 16px 32px rgba(24,54,78,.105)}
+body[data-page="portfolios"] #portfolio-intelligence .table-topline{padding:17px 17px 12px}
+body[data-page="portfolios"] #portfolio-intelligence .table-topline h3{font-size:14px;color:#16334b}
+body[data-page="portfolios"] #portfolio-intelligence .table-topline p{font-size:10px;line-height:1.55;color:#73879a}
+body[data-page="portfolios"] #portfolio-intelligence .table-wrap{border-radius:0 0 14px 14px}
+body[data-page="portfolios"] #portfolio-intelligence table th{font-size:9px;letter-spacing:.65px;color:#5f7890;background:#f1f6f9}
+body[data-page="portfolios"] #portfolio-intelligence table td{font-size:11px}
+body[data-page="portfolios"] #portfolio-intelligence table tbody tr:hover{background:#eff8f7}
+body[data-page="portfolios"] #portfolio-intelligence table a{color:#176f91;font-weight:800;text-decoration:none}
+body[data-page="portfolios"] #portfolio-intelligence table a:hover{text-decoration:underline}
+.insight-tag{display:inline-flex;align-items:center;white-space:nowrap;padding:5px 8px;border:1px solid #cce8e3;border-radius:30px;background:#effaf7;color:#147f72;font-size:8px;font-weight:900;letter-spacing:.75px}
+.insight-tag-warn{border-color:#f1dfc8;background:#fff7ed;color:#a5682b}
+.portfolio-grid-advanced{margin-top:16px}
+@media(max-width:760px){body[data-page="portfolios"] #portfolio-intelligence{padding:25px 13px 18px;margin-left:-4px;margin-right:-4px}.portfolio-grid-advanced{margin-top:12px}}
+@media(prefers-reduced-motion:reduce){body[data-page="portfolios"] #portfolio-intelligence .table-card{transition:none}}
