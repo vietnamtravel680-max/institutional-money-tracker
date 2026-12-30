@@ -7,7 +7,22 @@
 <title>Stock Intelligence | Institutional Lens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261230-39"></head><body data-page="stocks">
+<link rel="stylesheet" href="/styles.css?v=20261230-39">
+<style>
+.ownership-composition-card{margin:16px 0 20px}
+.ownership-composition-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(220px,1fr);gap:24px;align-items:center;padding:12px 4px 4px}
+.ownership-composition-visual{min-width:0}
+.ownership-composition-visual svg{display:block;width:100%;height:auto;overflow:visible}
+.ownership-composition-visual rect{stroke:#fff;stroke-width:2}
+.ownership-composition-scale{display:flex;justify-content:space-between;padding:0 4px;color:#8293a2;font-size:10px}
+.ownership-composition-legend{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ownership-legend-item{display:flex;align-items:center;gap:8px;min-width:0;color:#294258;font-size:11px}
+.ownership-legend-swatch{width:10px;height:10px;flex:0 0 10px;border-radius:3px}
+.ownership-legend-item b{display:block;color:#17344a;font-size:13px;font-weight:800}
+.ownership-legend-item small{display:block;color:#718497;font-size:9px;margin-top:2px}
+.ownership-composition-foot{margin-top:14px;padding-top:12px;border-top:1px solid #e4ebf0;color:#718497;font-size:10px;line-height:1.6}
+@media(max-width:720px){.ownership-composition-layout{grid-template-columns:1fr;gap:12px}.ownership-composition-legend{grid-template-columns:1fr 1fr}}
+</style></head><body data-page="stocks">
 <header class="topbar"><a class="brand" href="/"><span class="brand-icon">IL</span><span class="brand-name">Institutional <b>Lens</b><small>INDIA MARKETS</small></span></a>
 <nav id="primary-nav"><a href="/">Dashboard</a><a href="/stocks/">Stocks</a><a href="/funds/">Funds</a><a href="/screeners/">Screeners</a><a href="/portfolios/">Portfolios</a><a href="/aum/">AUM trends</a><a href="/flows/">Market flows</a><a href="/methodology/">Methodology</a></nav>
 <div class="global-search" role="search">
@@ -55,6 +70,11 @@
 <article class="stock-kpi value-kpi"><span>DII position value</span><strong id="stock-dii-value">—</strong><small>Calculated at quarter-end close</small></article>
 <article class="stock-kpi value-kpi"><span>MF component of DII value</span><strong id="stock-mf-value">—</strong><small>Already included in total DII</small></article>
 <article class="stock-kpi mf-kpi"><span>MF stake within DII</span><strong id="stock-mf-pct">—</strong><small id="stock-mf-change">A component of total DII, not extra ownership</small></article></div>
+<article class="chart-card ownership-composition-card" aria-labelledby="ownership-composition-title">
+<div class="card-heading"><div><span class="eyebrow">LATEST DISCLOSED OWNERSHIP · 100% OF EQUITY</span><h3 id="ownership-composition-title">Who owns this company?</h3><p id="ownership-composition-date">Select a stock to see the latest reported ownership split.</p></div><span class="chart-unit">Ownership %</span></div>
+<div class="ownership-composition-layout"><div class="ownership-composition-visual"><svg id="ownership-composition-chart" viewBox="0 0 720 116" role="img" aria-label="Stacked bar showing FII, mutual funds, other DII and remaining shareholders"></svg><div class="ownership-composition-scale"><span>0%</span><span>50%</span><span>100%</span></div></div><div class="ownership-composition-legend" id="ownership-composition-legend"><span class="empty-cell">Ownership breakdown appears when a stock is selected.</span></div></div>
+<div class="ownership-composition-foot">Mutual funds are shown as a component of DII. Other DII = total DII less mutual funds; remaining shareholders are the residual after FII and total DII. Rounded values may not sum exactly.</div>
+</article>
 <div class="chart-grid"><article class="chart-card"><div class="card-heading"><div><span class="eyebrow">OWNERSHIP MIX</span><h3>Institutional stake over time</h3><p>Share of total company equity · reported at quarter end</p></div><span class="chart-unit">%</span></div><div class="chart-legend"><span><i class="legend-fii"></i>FII / FPI</span><span><i class="legend-dii"></i>Total DII (includes MF)</span></div><svg id="stock-ownership-chart" viewBox="0 0 920 300" role="img" aria-label="Quarterly FII, DII and mutual fund ownership percentage"></svg><div class="chart-foot" id="ownership-chart-note">Each point is a published quarter-end disclosure.</div></article>
 <article class="chart-card"><div class="card-heading"><div><span class="eyebrow">REPORTED SHARE COUNT</span><h3>Shares held by institutions</h3><p>FII and total DII holdings · crore shares</p></div><span class="chart-unit">Cr shares</span></div><div class="chart-legend"><span><i class="legend-fii"></i>FII / FPI</span><span><i class="legend-dii"></i>DII</span></div><svg id="stock-shares-chart" viewBox="0 0 920 300" role="img" aria-label="Quarterly FII and DII shares held"></svg><div class="chart-foot">Share counts are as disclosed in XBRL filings; changes are not exact transaction flows.</div></article></div>
 <article class="chart-card stock-value-card"><div class="card-heading"><div><span class="eyebrow">MARKED-TO-MARKET POSITION</span><h3>Disclosed position value by reporting month</h3><p>FII and total DII disclosed shares × NSE close on or before the reporting month-end · ₹ crore.</p></div><span class="chart-unit">₹ Cr</span></div><div class="chart-legend"><span><i class="legend-fii"></i>FII / FPI value</span><span><i class="legend-dii"></i>Total DII value</span><span><i class="legend-mf"></i>MF component (included in DII)</span></div><svg id="stock-value-chart" viewBox="0 0 920 280" role="img" aria-label="Quarterly FII and total DII holding market value; mutual funds are included in DII"></svg><div class="chart-foot" id="stock-value-note">This is the value of the disclosed position, not the cash amount bought or sold.</div></article>
@@ -203,4 +223,4 @@
 <article class="method-card"><span class="method-number">06</span><h3>Missing and revised filings</h3><p>History only appears when a source filing is available and parsed. Reporting periods, source URLs and update dates are shown so gaps are not mistaken for zero holdings.</p></article><article class="method-card"><span class="method-number">07</span><h3>Possible corporate-action review</h3><p>A position is flagged only when its reported share quantity changes by at least 50% while its reported rupee value remains within ±25%. This can indicate a split or bonus, but is only a review heuristic, not proof. Missing quantities are marked not comparable, not treated as zero.</p></article></div>
 <div class="coverage-card"><div><span class="eyebrow">DATA PIPELINE</span><h3>Automated source refresh</h3><p id="coverage-summary">Waiting for live coverage metrics…</p></div><div class="coverage-links"><a href="https://www.nseindia.com/companies-listing/corporate-filings-shareholding-pattern" target="_blank" rel="noopener">NSE shareholding patterns ↗</a><a href="https://www.amfiindia.com/online-center/portfolio-disclosure" target="_blank" rel="noopener">AMFI portfolio disclosures ↗</a><a href="https://www.nseindia.com/reports/fii-dii" target="_blank" rel="noopener">NSE FII / DII flows ↗</a></div></div></section>
 </main><footer><span><b>Institutional Lens</b> · India</span><span>Independent research workspace · Data is sourced and date-stamped · Not investment advice</span></footer>
-<script src="/config.js"></script><script src="/app.js?v=20261230-35"></script></body></html>
+<script src="/config.js"></script><script src="/app.js?v=20261230-36"></script></body></html>
