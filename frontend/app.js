@@ -970,6 +970,7 @@
     ]);
     state.portfolioHoldingMonth=reportMonth;
     renderPortfolioRows(holdingRows,"holdings");
+    renderPortfolioIntelligence(holdingRows);
     if($("#portfolio-date"))$("#portfolio-date").textContent="Portfolio month "+dateLabel(reportMonth);
     if(isHome){
       $("#kpi-coverage").textContent=String(coverageRows[0]?.fund_count??"—")+"/"+(fundCount||100);
@@ -986,6 +987,7 @@
     state.portfolioChangeMonth=reportMonth;
     state.portfolioChangeFundCount=changeCoverage[0]?.fund_count??null;
     renderPortfolioRows(changeRows,"changes");
+    renderPortfolioIntelligence([]);
     loadFavouriteMomentum();
     const coverageCount=Number(changeCoverage[0]?.fund_count??0);
     const coverageSummary=coverageCount===100
@@ -1159,6 +1161,25 @@
     }
   }
 
+  function renderPortfolioIntelligence(holdingRows) {
+    if(!$("#portfolio-intelligence"))return;
+    const byValue=(a,b)=>Number(b.market_value_inr||0)-Number(a.market_value_inr||0);
+    const holdings=(holdingRows||[]).filter(x=>x.isin);
+    const show=(id,rows,cols,render)=>{const body=$("#"+id);if(!body)return;body.replaceChildren();if(!rows.length){emptyRow(body,cols,"No verified records for this report month.");return;}rows.slice(0,12).forEach(x=>body.append(render(x)));};
+    const name=x=>{const sec=state.securityByIsin.get(x.isin);return sec?.nse_symbol||sec?.security_name||x.security_name||x.isin;};
+    const stockLink=x=>{const td=cell(name(x));const sec=state.securityByIsin.get(x.isin);if(sec){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(sec.nse_symbol||sec.isin);a.textContent=td.textContent;td.textContent="";td.append(a);}return td;};
+    const top=[...holdings].sort((a,b)=>Number(b.fund_count||0)-Number(a.fund_count||0)||byValue(a,b));
+    show("portfolio-breadth-body",top,3,x=>appendRow(document.createElement("tbody"),[stockLink(x),fmt(x.fund_count,0),fmt(Number(x.market_value_inr||0)/1e7,1)]).firstElementChild);
+    const crowded=top.filter(x=>Number(x.fund_count||0)>=10).slice(0,12);
+    show("portfolio-crowding-body",crowded,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.fund_count,0)),cell(fmt(Number(x.market_value_inr||0)/1e7,1)),cell(Number(x.fund_count)>=25?"Very crowded":Number(x.fund_count)>=15?"Crowded":"Broadly held"));return tr;});
+    const amcs=new Map();
+    state.allTopFunds.forEach(f=>{const key=f.amc_name||"Unclassified";const x=amcs.get(key)||{name:key,count:0,aum:0};x.count++;x.aum+=Number(f.latest_aum_inr||0);amcs.set(key,x);});
+    const amcRows=[...amcs.values()].sort((a,b)=>b.aum-a.aum);
+    show("portfolio-amc-body",amcRows,3,x=>{const tr=document.createElement("tr");tr.append(cell(x.name),cell(x.count),cell(fmt(x.aum/1e7,1)));return tr;});
+    const changes=(state.portfolioChangeRows||[]).filter(x=>Number(x.increased_funds||0)+Number(x.funds_added||0)>Number(x.reduced_funds||0)+Number(x.funds_exited||0)).sort((a,b)=>(Number(b.increased_funds||0)+Number(b.funds_added||0)-Number(b.reduced_funds||0)-Number(b.funds_exited||0))-(Number(a.increased_funds||0)+Number(a.funds_added||0)-Number(a.reduced_funds||0)-Number(a.funds_exited||0)));
+    show("portfolio-breadth-leaders-body",changes,3,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.increased_funds,0)+" / "+fmt(x.reduced_funds,0)),cell((Number(x.net_value_inr||0)>0?"+":"")+fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
+    const asof=$("#portfolio-intelligence-asof");if(asof)asof.textContent=state.portfolioHoldingMonth?"PORTFOLIO · "+dateLabel(state.portfolioHoldingMonth):"Latest available month";
+  }
   function renderPortfolioRows(rows, type) {
     if(type==="changes"){
       state.portfolioChangeRows=rows||[];
