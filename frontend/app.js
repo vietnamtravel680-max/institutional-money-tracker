@@ -158,6 +158,7 @@
     emptyRow($("#stock-fund-change-body"),8,message||"No monthly mutual-fund changes are available.");
     $("#stock-fund-changes-count").textContent="—";
     ["stock-funds-added","stock-funds-increased","stock-funds-reduced","stock-funds-exited","stock-fund-net-quantity"].forEach(id=>{if($("#"+id))$("#"+id).textContent="—";});
+    renderOwnershipComposition({date:null,fiiPct:null,diiPct:null,mfPct:null});
     drawLineChart("stock-ownership-chart",[],[],{});drawLineChart("stock-shares-chart",[],[],{});drawGroupedBarChart("stock-value-chart",[],[],{});drawGroupedBarChart("stock-change-chart",[],[],{});drawGroupedBarChart("stock-fund-chart",[],[],{});drawGroupedBarChart("stock-fund-activity-chart",[],[],{});drawGroupedBarChart("stock-fund-quantity-chart",[],[],{});
   }
   function getRangeCutoff(range) { if(range==="MAX")return null;const d=new Date();d.setMonth(d.getMonth()-(range==="1Y"?12:36));return d.toISOString().slice(0,10); }
@@ -186,6 +187,45 @@
       return q;
     });
   }
+  function renderOwnershipComposition(latest) {
+    const svg=$("#ownership-composition-chart"),legend=$("#ownership-composition-legend"),date=$("#ownership-composition-date");
+    if(!svg||!legend)return;
+    svg.replaceChildren();legend.replaceChildren();
+    const fii=latest.fiiPct==null?null:Math.max(0,Number(latest.fiiPct));
+    const dii=latest.diiPct==null?null:Math.max(0,Number(latest.diiPct));
+    const mf=latest.mfPct==null?null:Math.max(0,Number(latest.mfPct));
+    if(fii==null||dii==null||!Number.isFinite(fii)||!Number.isFinite(dii)||fii+dii>100.5){
+      svg.append(svgEl("text",{x:360,y:60,"text-anchor":"middle",class:"chart-empty-text"},"A complete FII and DII disclosure is not available."));
+      legend.textContent="Ownership composition cannot be calculated from the available filing.";
+      if(date)date.textContent="Latest disclosure: "+dateLabel(latest.date);
+      return;
+    }
+    const otherDii=mf==null?null:Math.max(0,dii-mf);
+    const remaining=Math.max(0,100-fii-dii);
+    const parts=[
+      {name:"FII / FPI",value:fii,color:"#3978d7",note:"Foreign institutional ownership"},
+      {name:"Mutual funds",value:mf,color:"#a67ed4",note:"Subset of total DII"},
+      {name:"Other DII",value:otherDii,color:"#159b82",note:"DII excluding separately reported MF"},
+      {name:"Other shareholders",value:remaining,color:"#dce5ec",note:"Residual shareholding"}
+    ];
+    const known=parts.filter(p=>p.value!=null&&Number.isFinite(p.value));
+    let x=8;
+    known.forEach(p=>{
+      const width=704*p.value/100;
+      if(width>0)svg.append(svgEl("rect",{x,y:24,width,height:42,rx:Math.min(8,width/3),fill:p.color}));
+      if(width>42)svg.append(svgEl("text",{x:x+width/2,y:50,"text-anchor":"middle",fill:p.color==="#dce5ec"?"#385064":"#ffffff","font-size":"12","font-weight":"800"},p.value.toFixed(1)+"%"));
+      x+=width;
+    });
+    parts.forEach(p=>{
+      if(p.value==null)return;
+      const item=document.createElement("div");item.className="ownership-legend-item";
+      const swatch=document.createElement("i");swatch.className="ownership-legend-swatch";swatch.style.background=p.color;
+      const copy=document.createElement("span"),value=document.createElement("b"),note=document.createElement("small");
+      value.textContent=p.name+" · "+p.value.toFixed(2)+"%";note.textContent=p.note;copy.append(value,note);item.append(swatch,copy);legend.append(item);
+    });
+    if(date)date.textContent="Latest disclosure: "+dateLabel(latest.date)+" · total FII + DII: "+(fii+dii).toFixed(2)+"%";
+  }
+
   function renderStockHistory(rows, security, prices) {
     state.stockHistoryRows=rows||[];state.stockPriceRows=prices||[];
     state.stockHistoryRows=rows||[];state.stockPriceRows=prices||[];
@@ -193,6 +233,7 @@
     const latest=grouped[grouped.length-1],previous=grouped[grouped.length-2];
     if(!latest){setStockEmpty("No stock-level filing is currently matched for this equity. Ownership is unknown here, not zero.");return;}
     const cut=getRangeCutoff(state.stockRange),visible=grouped.filter(q=>!cut||q.date>=cut);
+    renderOwnershipComposition(latest);
     $("#selected-stock-name").textContent=security.security_name||security.issuer_name||"Tracked stock";
     $("#selected-stock-symbol").textContent=security.nse_symbol||security.isin;
     $("#selected-stock-meta").textContent=(security.issuer_name||security.security_name||"NSE-listed equity")+" · ownership reported at quarter end; monthly fund portfolios shown below";
