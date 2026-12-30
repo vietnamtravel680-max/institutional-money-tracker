@@ -794,3 +794,21 @@ footer a{color:#74c9ed!important}
  .global-search-results{max-width:calc(100vw - 28px)}
  .table-actions select{max-width:100%}
 }
+
+
+/* Institutional Opportunity Engine — high-signal research surface */
+.opportunity-section{padding-top:52px}
+.opportunity-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}
+.opportunity-kpis article{padding:20px 21px;min-height:112px;border:1px solid #29445d;border-radius:14px;background:linear-gradient(145deg,#10283d,#0b1b2b);box-shadow:0 10px 25px rgba(0,0,0,.18)}
+.opportunity-kpis span{display:block;color:#a9bfd2;font-size:12px;font-weight:700;letter-spacing:.02em}
+.opportunity-kpis strong{display:block;margin:9px 0 3px;color:#6de0c5;font:800 30px Manrope,sans-serif;font-variant-numeric:tabular-nums}
+.opportunity-kpis small{color:#829bb2;font-size:11px}
+.opportunity-table-card{border-color:#31516b!important;background:linear-gradient(145deg,#102438,#0b1929)!important}
+.opportunity-table-card tbody tr:hover td{background:#17364a!important}
+.opportunity-score{display:flex;align-items:center;gap:9px;min-width:120px}
+.opportunity-score>span{display:block;height:7px;min-width:3px;border-radius:8px;background:linear-gradient(90deg,#1b9d91,#62e0bd);box-shadow:0 0 12px #35c5a344}
+.opportunity-score b{white-space:nowrap;color:#dff8f1;font-size:11px;font-variant-numeric:tabular-nums}
+.opportunity-score-cell{min-width:150px}
+.opportunity-table-card a{font-weight:750;color:#8bd8fa;text-decoration:none}
+.opportunity-table-card a:hover{text-decoration:underline;color:#7be6cb}
+@media(max-width:760px){.opportunity-kpis{grid-template-columns:1fr}.opportunity-kpis article{min-height:90px;padding:15px}.opportunity-section{padding-top:35px}}
