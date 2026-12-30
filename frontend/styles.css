@@ -976,3 +976,25 @@ body[data-page="portfolios"] #portfolio-intelligence table a:hover{text-decorati
 .portfolio-grid-advanced{margin-top:16px}
 @media(max-width:760px){body[data-page="portfolios"] #portfolio-intelligence{padding:25px 13px 18px;margin-left:-4px;margin-right:-4px}.portfolio-grid-advanced{margin-top:12px}}
 @media(prefers-reduced-motion:reduce){body[data-page="portfolios"] #portfolio-intelligence .table-card{transition:none}}
+
+/* EXPANDED SIGNAL LAB · 2026-12-30 */
+body[data-page="screeners"] #signal-lab{position:relative;padding:34px 28px 28px;border:1px solid #cadce8;border-radius:22px;background:radial-gradient(ellipse at 95% 0%,rgba(26,151,151,.11),transparent 32%),linear-gradient(145deg,#f8fbfd,#edf4f8 65%,#f8fbfd);box-shadow:0 18px 48px rgba(17,48,73,.07);overflow:hidden}
+body[data-page="screeners"] #signal-lab:before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#1b9b91,#3d7fce 58%,#6ac9b5)}
+body[data-page="screeners"] #signal-lab .section-heading,body[data-page="screeners"] #signal-lab .signal-expansion-heading{position:relative}
+body[data-page="screeners"] #signal-lab .grid-2{gap:15px}
+body[data-page="screeners"] #signal-lab .table-card{border:1px solid #d9e5ed;border-radius:15px;background:linear-gradient(145deg,#fff,#fbfdff);box-shadow:0 8px 24px rgba(24,54,78,.055);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+body[data-page="screeners"] #signal-lab .table-card:hover{transform:translateY(-3px);border-color:#9fc7d2;box-shadow:0 16px 32px rgba(24,54,78,.10)}
+body[data-page="screeners"] #signal-lab .card-heading{padding:18px 18px 12px}
+body[data-page="screeners"] #signal-lab .card-heading h3{font-size:14px;color:#17344b}
+body[data-page="screeners"] #signal-lab .card-heading p{font-size:10px;line-height:1.6;color:#72869a}
+body[data-page="screeners"] #signal-lab .card-heading>strong{font-size:22px;color:#168b87}
+body[data-page="screeners"] #signal-lab table th{font-size:9px;letter-spacing:.6px;color:#607990;background:#f1f6f9}
+body[data-page="screeners"] #signal-lab table td{font-size:11px}
+body[data-page="screeners"] #signal-lab table a{color:#176f91;font-weight:800;text-decoration:none}
+body[data-page="screeners"] #signal-lab table a:hover{text-decoration:underline}
+.signal-expansion-heading{display:flex;align-items:center;gap:14px;margin:27px 0 14px;padding-top:21px;border-top:1px solid #d5e2ea}
+.signal-expansion-heading span{font-size:10px;font-weight:900;letter-spacing:1.5px;color:#168b87}
+.signal-expansion-heading p{margin:0;color:#71879a;font-size:11px}
+.signal-advanced-grid{margin-top:0}
+@media(max-width:760px){body[data-page="screeners"] #signal-lab{padding:25px 13px 19px;margin-left:-4px;margin-right:-4px}.signal-expansion-heading{align-items:flex-start;flex-direction:column;gap:5px}}
+@media(prefers-reduced-motion:reduce){body[data-page="screeners"] #signal-lab .table-card{transition:none}}
