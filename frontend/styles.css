@@ -1047,3 +1047,9 @@ input::placeholder,textarea::placeholder{color:#71879a;opacity:1}
 .hero-terminal-visual .hero-side-bottom{padding-top:11px}
 @media(max-width:900px){.hero-terminal-visual{max-width:none}.terminal-art-chart{max-height:155px}}
 @media(max-width:560px){.terminal-art{padding:10px}.terminal-art-bottom{gap:6px}.terminal-art-key{display:none}}
+
+/* INSTITUTIONAL DISTRIBUTION SCREENS */
+body[data-page="screeners"] #signal-lab .signal-advanced-grid .table-card{background:linear-gradient(145deg,#fff,#f7fafc)}
+body[data-page="screeners"] #signal-lab .signal-advanced-grid .eyebrow{color:#a56a39}
+body[data-page="screeners"] #signal-lab .signal-advanced-grid .card-heading>strong{color:#c16d4c}
+body[data-page="screeners"] #signal-lab .signal-advanced-grid .table-card:hover{border-color:#d8b89f}
