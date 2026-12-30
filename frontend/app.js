@@ -439,7 +439,11 @@
     const quiet=rows.filter(x=>x.mf!=null&&x.mf>0&&x.fii<=0&&x.dii>0).sort((a,b)=>b.mf-a.mf);
     const exits=rows.filter(x=>x.fii<0&&x.dii<0).sort((a,b)=>(a.net??0)-(b.net??0));
     const value=rows.filter(x=>x.net>0&&x.netValue!=null&&x.netValue>0).sort((a,b)=>b.netValue-a.netValue);
-    const sets=[["consensus",consensus],["quiet",quiet],["exit",exits],["value",value]];
+    const fiiLed=rows.filter(x=>x.fii>0&&x.dii<0).sort((a,b)=>Number(b.fii)-Number(a.fii));
+    const diiLed=rows.filter(x=>x.dii>0&&x.fii<0).sort((a,b)=>Number(b.dii)-Number(a.dii));
+    const divergence=rows.filter(x=>x.fii*x.dii<0&&Math.abs(x.fii-x.dii)>=1).sort((a,b)=>Math.abs(b.fii-b.dii)-Math.abs(a.fii-a.dii));
+    const mfLed=rows.filter(x=>x.mf!=null&&x.mf>0&&x.fii<0).sort((a,b)=>Number(b.mf)-Number(a.mf));
+    const sets=[["consensus",consensus],["quiet",quiet],["exit",exits],["value",value],["fii-led",fiiLed],["dii-led",diiLed],["divergence",divergence],["mf-led",mfLed]];
     const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=String(v);};
     const latest=rows.map(x=>x.quarter).filter(Boolean).sort().slice(-1)[0];
     set("signal-lab-asof",latest?"DISCLOSURE · "+dateLabel(latest):"No comparable data");
@@ -451,7 +455,7 @@
         const sec=state.securityByIsin.get(x.isin),symbol=sec?.nse_symbol||"";
         const company=document.createElement("td");
         if(symbol){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(symbol);a.textContent=(x.name||symbol)+" · "+symbol;company.append(a);}else company.textContent=x.name||x.isin;
-        const cells=key==="quiet"?[company,pp(x.fii),pp(x.dii),pp(x.mf)]:key==="value"?[company,pp(x.net),x.fiiValue==null?"—":moneyCr(x.fiiValue),x.diiValue==null?"—":moneyCr(x.diiValue)]:[company,pp(x.fii),pp(x.dii),x.netValue==null?"—":moneyCr(x.netValue)];
+        const cells=key==="quiet"||key==="mf-led"?[company,pp(x.fii),pp(x.dii),pp(x.mf)]:key==="value"?[company,pp(x.net),x.fiiValue==null?"—":moneyCr(x.fiiValue),x.diiValue==null?"—":moneyCr(x.diiValue)]:key==="dii-led"?[company,pp(x.dii),pp(x.fii),x.netValue==null?"—":moneyCr(x.netValue)]:key==="divergence"?[company,pp(x.fii),pp(x.dii),fmt(Math.abs(x.fii-x.dii),2)+" pp"]:[company,pp(x.fii),pp(x.dii),x.netValue==null?"—":moneyCr(x.netValue)];
         const tr=document.createElement("tr");cells.forEach(c=>{const td=c instanceof HTMLElement?c:document.createElement("td");if(!(c instanceof HTMLElement))td.textContent=c;tr.append(td);});body.append(tr);
       });
     });
