@@ -4,7 +4,7 @@
   const root = (config.supabaseUrl || "").replace(/\/$/, "") + "/rest/v1/";
   const headers = { apikey: config.supabasePublishableKey, Authorization: "Bearer " + config.supabasePublishableKey, Accept: "application/json" };
   const $ = (s) => document.querySelector(s);
-  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], monthlyCategoryAum: [], monthlyAumSelection: "__ALL__", rankingPoolDate: null, rankingPoolCount: null, rankingPoolLoading: false };
+  const state = { securities: [], securityByIsin: new Map(), latestOwnership: [], ownershipChanges: [], topFunds: [], allTopFunds: [], navRows: [], navFiltered: [], navPage: 0, stockRange: "3Y", flowRange: "3Y", stockInvestorView: "combined", stockHistoryRows: [], stockPriceRows: [], compareRows: [], selectedStock: null, selectedFund: null, currentFundPositions: [], currentFundChanges: [], portfolioChangeRows: [], portfolioChangeMonth: null, portfolioChangeFundCount: null, portfolioHoldingsPeriods: [], portfolioChangePeriods: [], portfolioHoldingMonth: null, fundRange: "3Y", screenSide: "all", screenInvestor: "net", screenRows: [], opportunityRows: [], opportunitySort: "score", monthlyCategoryAum: [], monthlyAumSelection: "__ALL__", rankingPoolDate: null, rankingPoolCount: null, rankingPoolLoading: false };
   const PAGE_SIZE = 50;
   const fmt = (v, digits=2) => v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const compact = (v) => {
@@ -438,7 +438,7 @@
       const score=(x.net>0?35:0)+(consensus?25:0)+(hasValue&&x.netValue>0?20:0)+(x.mf>0?10:0)+(hasFii&&hasDii?10:0);
       return {...x,signalScore:score,consensus,hasValue};
     }).filter(x=>x.signalScore>0).sort((a,b)=>b.signalScore-a.signalScore||Number(b.netValue||-Infinity)-Number(a.netValue||-Infinity));
-    const positive=rows.filter(x=>x.net>0).length;
+    state.opportunityRows=rows.slice();\n    const search=($("#opportunity-search")?.value||"").trim().toLowerCase();\n    const sort=$("#opportunity-sort")?.value||state.opportunitySort||"score";\n    state.opportunitySort=sort;\n    const filtered=rows.filter(x=>!search||x.name.toLowerCase().includes(search)||(state.securityByIsin.get(x.isin)?.nse_symbol||"").toLowerCase().includes(search));\n    filtered.sort((a,b)=>sort==="net_value"?Number(b.netValue??-Infinity)-Number(a.netValue??-Infinity):sort==="net_pp"?Number(b.net??-Infinity)-Number(a.net??-Infinity):b.signalScore-a.signalScore);\n    const positive=rows.filter(x=>x.net>0).length;
     const consensus=rows.filter(x=>x.consensus).length;
     const valueBacked=rows.filter(x=>x.hasValue&&x.netValue>0).length;
     const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=String(value);};
@@ -1449,6 +1449,16 @@
   document.querySelectorAll("[data-screen-side]").forEach(b=>b.addEventListener("click",()=>{state.screenSide=b.dataset.screenSide;document.querySelectorAll("[data-screen-side]").forEach(x=>x.classList.toggle("active",x===b));renderScreener();}));
   $("#screener-sort")?.addEventListener("change",renderScreener);
   $("#screener-investor")?.addEventListener("change",renderScreener);
+  $("#opportunity-search")?.addEventListener("input",()=>renderOpportunityRadar(state.screenRows));
+  $("#opportunity-sort")?.addEventListener("change",()=>renderOpportunityRadar(state.screenRows));
+  $("#opportunity-export")?.addEventListener("click",()=>{
+    const rows=state.opportunityRows||[];
+    downloadCsv("institutional-opportunity-radar.csv",[
+      ["Company","ISIN","Evidence score","FII change pp","DII change pp","MF change pp","Net value equivalent INR Cr","Disclosure date"],
+      ...rows.map(x=>[x.name,x.isin,x.signalScore,x.fii,x.dii,x.mf,x.netValue,x.quarter])
+    ]);
+  });
+
   function openStockResearch(security) {
     if(!security)return;
     const currentPage=document.body?.dataset?.page||"home";
