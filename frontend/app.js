@@ -931,7 +931,8 @@
     const score=total?Math.round(Math.max(0,Math.min(100,50+35*breadth+15*valueSignal))):50;
     const confidence=Math.max(0,Math.min(100,active));
     const signal=score>=75?"Strong accumulation":score>=60?"Positive breadth":score<=25?"Broad reduction":score<=40?"Negative breadth":"Mixed / watch";
-    return {up,down,active,netValue,breadth,score,confidence,signal};
+    const added=Number(x.funds_added||0),exited=Number(x.funds_exited||0);
+    return {up,down,added,exited,increased:Math.max(0,up-added),reduced:Math.max(0,down-exited),active,netValue,breadth,score,confidence,signal};
   }
   function renderMfAccumulationRadar(rows) {
     const body=$("#mf-radar-body");if(!body)return;
@@ -944,6 +945,8 @@
     const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=String(v);};
     set("mf-radar-positive",positive.length.toLocaleString("en-IN"));
     set("mf-radar-high",high.length.toLocaleString("en-IN"));
+    set("mf-radar-new",metrics.reduce((sum,x)=>sum+x.added,0).toLocaleString("en-IN"));
+    set("mf-radar-exits",metrics.reduce((sum,x)=>sum+x.exited,0).toLocaleString("en-IN"));
     set("mf-radar-value",valuePositive.length.toLocaleString("en-IN"));
     set("mf-radar-coverage",state.portfolioChangeFundCount==null?"—":state.portfolioChangeFundCount+"/100");
     set("mf-radar-asof",state.portfolioChangeMonth?"REPORT MONTH · "+dateLabel(state.portfolioChangeMonth):"No monthly report");
@@ -958,7 +961,7 @@
     const sortValue=x=>sort==="breadth"?x.up-x.down:sort==="value"?x.netValue:sort==="funds"?x.active:sort==="quantity"?Math.abs(Number(x.net_quantity||0)):x.score;
     sorted.sort((a,b)=>sortValue(b)-sortValue(a));
     body.replaceChildren();
-    if(!sorted.length){emptyRow(body,7,"No stocks match this search in the selected monthly report.");drawGroupedBarChart("mf-radar-chart",[],[],{});return;}
+    if(!sorted.length){emptyRow(body,9,"No stocks match this search in the selected monthly report.");drawGroupedBarChart("mf-radar-chart",[],[],{});return;}
     sorted.slice(0,25).forEach(x=>{
       const sec=state.securityByIsin.get(x.isin);
       const name=(sec?.security_name||sec?.issuer_name||x.security_name||x.isin);
@@ -971,7 +974,7 @@
       const signal=cell(x.signal);signal.className=x.score>=60?"positive":x.score<=40?"negative":"";
       const value=x.netValue/1e7;
       const tr=document.createElement("tr");
-      tr.append(first,scoreCell,signal,cell(x.up),cell(x.down),cell((value>0?"+":"")+fmt(value,1)),cell(x.active));
+      tr.append(first,scoreCell,signal,cell(x.added),cell(x.increased),cell(x.reduced),cell(x.exited),cell((value>0?"+":"")+fmt(value,1)),cell(x.active));
       tr.className="stock-row";tr.dataset.isin=x.isin;
       tr.title="Breadth score "+x.score+"/100 · "+x.up+" funds up, "+x.down+" funds down · "+x.active+" active comparable funds.";
       body.append(tr);
