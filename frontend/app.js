@@ -1212,6 +1212,32 @@
     }
   }
 
+  function renderOwnershipAtlas(holdings,changes) {
+    const host=$("#ownership-atlas");if(!host)return;
+    const rows=[...(holdings||[])].filter(x=>Number(x.market_value_inr||0)>0).sort((a,b)=>Number(b.market_value_inr||0)-Number(a.market_value_inr||0)).slice(0,30);
+    if(!rows.length){host.innerHTML='<div class="atlas-loading">No verified portfolio values are available for this month.</div>';return;}
+    const changeByIsin=new Map((changes||[]).map(x=>[x.isin,x]));
+    const max=Math.max(...rows.map(x=>Number(x.market_value_inr||0)),1);
+    const total=rows.reduce((sum,x)=>sum+Number(x.market_value_inr||0),0);
+    const fragment=document.createDocumentFragment();
+    rows.forEach((x,i)=>{
+      const move=changeByIsin.get(x.isin),breadth=move?Number(move.increased_funds||0)+Number(move.funds_added||0)-Number(move.reduced_funds||0)-Number(move.funds_exited||0):0;
+      const value=Number(x.market_value_inr||0),share=total?value/total*100:0;
+      const sec=state.securityByIsin.get(x.isin),symbol=sec?.nse_symbol||sec?.security_name||x.security_name||x.isin;
+      const tile=document.createElement("a");tile.className="atlas-tile "+(move&&breadth>0?"atlas-positive":move&&breadth<0?"atlas-negative":"atlas-neutral");
+      tile.href=sec?"/stocks/?symbol="+encodeURIComponent(sec.nse_symbol||sec.isin):"#";
+      tile.style.flexGrow=String(Math.max(1,Math.round(Math.sqrt(value/max)*9)));
+      tile.style.minHeight=(72+Math.round(Math.sqrt(value/max)*78))+"px";
+      tile.title=symbol+" · "+fmt(value/1e7,1)+" Cr reported value · "+fmt(x.fund_count,0)+" funds · "+(move?(breadth>0?"+":"")+fmt(breadth,0)+" net breadth":"no comparable monthly movement");
+      const name=document.createElement("strong");name.textContent=symbol;
+      const amount=document.createElement("b");amount.textContent="₹"+fmt(value/1e7,0)+" Cr";
+      const meta=document.createElement("small");meta.textContent=fmt(x.fund_count,0)+" funds · "+fmt(share,1)+"% of mapped value";
+      const signal=document.createElement("em");signal.textContent=move?(breadth>0?"+":"")+fmt(breadth,0)+" breadth":"—";
+      tile.append(name,amount,meta,signal);fragment.append(tile);
+    });
+    host.replaceChildren(fragment);
+    const asof=$("#ownership-atlas-asof");if(asof)asof.textContent=state.portfolioHoldingMonth?"REPORT MONTH · "+dateLabel(state.portfolioHoldingMonth).toUpperCase():"LATEST AVAILABLE";
+  }
   function renderPortfolioIntelligence(holdingRows) {
     if(!$("#portfolio-intelligence"))return;
     const byValue=(a,b)=>Number(b.market_value_inr||0)-Number(a.market_value_inr||0);
@@ -1258,6 +1284,7 @@
     const cooling=[...allChanges].filter(x=>Number(x.reduced_funds||0)+Number(x.funds_exited||0)>0)
       .sort((a,b)=>(Number(b.reduced_funds||0)+Number(b.funds_exited||0))-(Number(a.reduced_funds||0)+Number(a.funds_exited||0)));
     show("portfolio-cooling-body",cooling,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.reduced_funds,0)),cell(fmt(x.funds_exited,0)),cell((Number(x.net_value_inr||0)>0?"+":"")+fmt(Number(x.net_value_inr||0)/1e7,1)));return tr;});
+    renderOwnershipAtlas(holdings,allChanges);
     const asof=$("#portfolio-intelligence-asof");if(asof)asof.textContent=state.portfolioHoldingMonth?"PORTFOLIO · "+dateLabel(state.portfolioHoldingMonth):"Latest available month";
   }
   function renderPortfolioRows(rows, type) {
