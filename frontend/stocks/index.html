@@ -7,7 +7,7 @@
 <title>Stock Intelligence | Institutional Lens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/styles.css?v=20261230-38"></head><body data-page="stocks">
+<link rel="stylesheet" href="/styles.css?v=20261230-39"></head><body data-page="stocks">
 <header class="topbar"><a class="brand" href="/"><span class="brand-icon">IL</span><span class="brand-name">Institutional <b>Lens</b><small>INDIA MARKETS</small></span></a>
 <nav id="primary-nav"><a href="/">Dashboard</a><a href="/stocks/">Stocks</a><a href="/funds/">Funds</a><a href="/screeners/">Screeners</a><a href="/portfolios/">Portfolios</a><a href="/aum/">AUM trends</a><a href="/flows/">Market flows</a><a href="/methodology/">Methodology</a></nav>
 <div class="global-search" role="search">
@@ -40,8 +40,13 @@
 <section class="section" id="stock-lab"><div class="section-heading"><div><p class="eyebrow">01 / COMPANY DEEP DIVE</p><h2>Stock intelligence</h2><p class="section-intro">Open a tracked company to see quarterly institutional ownership, disclosed share-count changes and mutual-fund portfolio exposure.</p></div><div class="section-aside"><span class="live-pulse"></span><span id="stock-universe-note">Loading tracked stocks…</span></div></div>
 <div class="stock-picker"><div class="picker-field"><label for="stock-search">Find a company or NSE symbol</label><div class="search-box"><span>⌕</span><input id="stock-search" list="stock-options" autocomplete="off" placeholder="Search e.g. RELIANCE, HDFCBANK, Infosys"><datalist id="stock-options"></datalist><button id="stock-open" type="button">Open stock</button></div></div><div class="range-control"><span>History</span><button type="button" class="range-btn" data-stock-range="1Y">1Y</button><button type="button" class="range-btn active" data-stock-range="3Y">3Y</button><button type="button" class="range-btn" data-stock-range="MAX">MAX</button></div></div>
 <div class="stock-title-row"><div><div class="company-name-line"><h3 id="selected-stock-name">Select a stock</h3><span class="ticker-chip" id="selected-stock-symbol">—</span></div><p id="selected-stock-meta">NSE shareholding-pattern disclosures (quarter-end)</p></div><div class="data-date" id="selected-stock-date">Waiting for stock selection</div></div>
+<nav class="stock-research-rail" aria-label="Stock research sections">
+<a href="#stock-ownership-overview"><span class="research-rail-icon">◫</span><span><b>Ownership structure</b><small>FII · DII · mutual funds</small></span><i>↘</i></a>
+<a href="#stock-fund-exposure"><span class="research-rail-icon">▥</span><span><b>Fund positioning</b><small>Monthly portfolio changes</small></span><i>↘</i></a>
+<a href="#stock-portfolio-signals"><span class="research-rail-icon">⌁</span><span><b>Conviction signals</b><small>3M · 6M · holder breadth</small></span><i>↘</i></a>
+</nav>
 <div class="investor-tabs" role="group" aria-label="Select investor category"><span>Investor view</span><button type="button" class="active" data-owner-view="combined">FII + DII</button><button type="button" data-owner-view="FII">FII / FPI</button><button type="button" data-owner-view="DII">DII total</button><button type="button" data-owner-view="MUTUAL_FUND">MF component (inside DII)</button></div>
-<div class="stock-kpis">
+<div class="stock-kpis" id="stock-ownership-overview">
 <article class="stock-kpi fii-kpi"><span>FII / FPI ownership</span><strong id="stock-fii-pct">—</strong><small id="stock-fii-change">Latest disclosed stake</small></article>
 <article class="stock-kpi dii-kpi"><span>Total DII ownership</span><strong id="stock-dii-pct">—</strong><small id="stock-dii-change">Includes mutual funds</small></article>
 <article class="stock-kpi"><span>FII / FPI shares held</span><strong id="stock-fii-shares">—</strong><small id="stock-fii-shares-change">Reported share count</small></article>
