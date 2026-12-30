@@ -1461,6 +1461,8 @@
     try{await loadPortfolioChangeMonth(month);}
     catch(err){console.error(err);renderPortfolioRows([],"changes");$("#portfolio-coverage-note").textContent="Could not load selected month: "+err.message;}
   });
+  $("#mf-radar-search")?.addEventListener("input",renderPortfolioChanges);
+  $("#mf-radar-sort")?.addEventListener("change",renderPortfolioChanges);
   $("#portfolio-change-sort")?.addEventListener("change",renderPortfolioChanges);
   $("#portfolio-change-filter")?.addEventListener("change",renderPortfolioChanges);
   $("#portfolio-changes-export")?.addEventListener("click",()=>{
