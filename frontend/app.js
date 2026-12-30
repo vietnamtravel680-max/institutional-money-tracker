@@ -427,7 +427,34 @@
     $("#screener-period").textContent=periods.length?"Latest comparable disclosure month: "+dateLabel(periods[periods.length-1])+" · "+filtered.length+" stocks · increased/reduced filter: "+label+".":"No comparable disclosure month";
     renderOpportunityRadar(filtered);
     renderInstitutionalDisagreement(state.screenRows);
+    renderInstitutionalSignalLab(state.screenRows);
 
+  }
+
+
+  function renderInstitutionalSignalLab(sourceRows) {
+    if(!$("#signal-lab"))return;
+    const rows=(sourceRows||[]).filter(x=>x.fii!=null&&x.dii!=null&&Number.isFinite(Number(x.fii))&&Number.isFinite(Number(x.dii)));
+    const consensus=rows.filter(x=>x.fii>0&&x.dii>0&&x.netValue!=null&&x.netValue>0).sort((a,b)=>b.netValue-a.netValue);
+    const quiet=rows.filter(x=>x.mf!=null&&x.mf>0&&x.fii<=0&&x.dii>0).sort((a,b)=>b.mf-a.mf);
+    const exits=rows.filter(x=>x.fii<0&&x.dii<0).sort((a,b)=>(a.net??0)-(b.net??0));
+    const value=rows.filter(x=>x.net>0&&x.netValue!=null&&x.netValue>0).sort((a,b)=>b.netValue-a.netValue);
+    const sets=[["consensus",consensus],["quiet",quiet],["exit",exits],["value",value]];
+    const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=String(v);};
+    const latest=rows.map(x=>x.quarter).filter(Boolean).sort().slice(-1)[0];
+    set("signal-lab-asof",latest?"DISCLOSURE · "+dateLabel(latest):"No comparable data");
+    sets.forEach(([key,list])=>{
+      set("signal-"+key+"-count",list.length.toLocaleString("en-IN"));
+      const body=$("#signal-"+key+"-body");if(!body)return;body.replaceChildren();
+      if(!list.length){emptyRow(body,4,"No stocks meet all conditions with available comparable data.");return;}
+      list.slice(0,12).forEach(x=>{
+        const sec=state.securityByIsin.get(x.isin),symbol=sec?.nse_symbol||"";
+        const company=document.createElement("td");
+        if(symbol){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(symbol);a.textContent=(x.name||symbol)+" · "+symbol;company.append(a);}else company.textContent=x.name||x.isin;
+        const cells=key==="quiet"?[company,pp(x.fii),pp(x.dii),pp(x.mf)]:key==="value"?[company,pp(x.net),x.fiiValue==null?"—":moneyCr(x.fiiValue),x.diiValue==null?"—":moneyCr(x.diiValue)]:[company,pp(x.fii),pp(x.dii),x.netValue==null?"—":moneyCr(x.netValue)];
+        const tr=document.createElement("tr");cells.forEach(c=>{const td=c instanceof HTMLElement?c:document.createElement("td");if(!(c instanceof HTMLElement))td.textContent=c;tr.append(td);});body.append(tr);
+      });
+    });
   }
 
   function renderOpportunityRadar(sourceRows) {
