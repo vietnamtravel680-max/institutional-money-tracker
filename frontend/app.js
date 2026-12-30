@@ -294,6 +294,11 @@
       {name:"Total DII change equivalent",color:"#159b82",values:visible.map(q=>q.diiDeltaValueCr)},
       {name:"MF component of DII",color:"#a67ed4",values:visible.map(q=>q.mfDeltaValueCr)}
     ]),{height:280,valueFormat:v=>(v>0?"+":"")+Number(v).toFixed(0)+" Cr"});
+    drawGroupedBarChart("stock-change-pp-chart",dates,chooseSeries([
+      {name:"FII / FPI ownership change",color:"#3978d7",values:visible.map(q=>q.fiiPp)},
+      {name:"Total DII ownership change (includes MF)",color:"#159b82",values:visible.map(q=>q.diiPp)},
+      {name:"MF component ownership change",color:"#a67ed4",values:visible.map(q=>q.mfPp)}
+    ]),{height:280,valueFormat:v=>(v>0?"+":"")+Number(v).toFixed(2)+" pp"});
     document.querySelectorAll("[data-owner-view]").forEach(button=>button.classList.toggle("active",button.dataset.ownerView===view));
     $("#stock-change-note").textContent="Each bar is the change between successive quarter-end disclosures, multiplied by that reporting month's NSE closing price. This is a value-equivalent estimate, not actual transaction cash flow.";
     $("#stock-value-note").textContent="Position value = reported institutional shares × NSE close on or before the reporting month end. Latest matched price: "+(latest.priceDate?dateLabel(latest.priceDate):"not available")+". This is not a flow figure.";
