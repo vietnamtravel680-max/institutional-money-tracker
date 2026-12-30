@@ -1206,3 +1206,31 @@ body[data-page="home"] .section-heading h2{color:#102a42}
 table th{color:#50657b;background:#f2f6fa}table td{color:#2c4259}
 @media(max-width:1000px){body[data-page="home"] .hero{grid-template-columns:1fr;gap:25px}.hero-side{max-width:none}.shortcut-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){body[data-page="home"] .hero{margin:12px -4px;padding:25px 19px;border-radius:16px}body[data-page="home"] .hero h1{font-size:42px}.home-shortcuts{padding:19px 14px}.shortcut-grid{grid-template-columns:1fr}.shortcut-card{min-height:120px}.terminal-art-bottom{flex-wrap:wrap}}
+
+
+/* Institutional Lens · visible homepage intelligence map */
+body[data-page="home"] .institutional-map{margin:34px 0 46px;padding:30px clamp(18px,3vw,38px);border-radius:22px;background:linear-gradient(125deg,#071827 0%,#102b43 58%,#123e4a 100%);border:1px solid #254b62;box-shadow:0 22px 52px #0b263c22;color:#f4f8fb;position:relative;overflow:hidden}
+body[data-page="home"] .institutional-map:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 85% 5%,#1a8c8370,transparent 30%),linear-gradient(90deg,#ffffff08 1px,transparent 1px),linear-gradient(#ffffff08 1px,transparent 1px);background-size:auto,34px 34px,34px 34px;pointer-events:none}
+.institutional-map-head,.institutional-map-grid,.institutional-map-foot{position:relative;z-index:1}
+.institutional-map-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:25px}
+.institutional-map-head .eyebrow{color:#6ce0ca;font-size:9px;font-weight:800;letter-spacing:1.6px;margin:0 0 9px}
+.institutional-map-head h2{font:800 clamp(23px,3vw,34px)/1.2 Manrope,sans-serif;letter-spacing:-.8px;color:#f5f9fc;margin:0 0 9px}
+.institutional-map-head p:not(.eyebrow){color:#b7cad9;font-size:12px;margin:0;max-width:650px}
+.map-live-label{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:8px 11px;border:1px solid #31576a;border-radius:30px;background:#0e2a3d;color:#b8d5df;font-size:8px;font-weight:800;letter-spacing:1px}
+.map-live-label i{width:7px;height:7px;border-radius:50%;background:#56d8b9;box-shadow:0 0 0 4px #56d8b91c}
+.institutional-map-grid{display:grid;grid-template-columns:1fr 36px 1fr 36px 1fr;align-items:stretch;gap:10px}
+.map-layer{display:block;min-height:190px;padding:19px 20px 16px;border-radius:15px;text-decoration:none;color:#eff7fb;background:linear-gradient(145deg,#16354d,#10283b);border:1px solid #36566b;position:relative;transition:transform .18s,border-color .18s,box-shadow .18s}
+.map-layer:hover{transform:translateY(-4px);border-color:#63cbb9;box-shadow:0 13px 28px #020c1740}
+.map-layer-index{display:block;color:#75d9c7;font-size:8px;font-weight:800;letter-spacing:1.3px}
+.map-layer-icon{position:absolute;right:17px;top:13px;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#1c4a58;color:#72e1cb;font-size:20px}
+.map-layer h3{font:800 17px Manrope,sans-serif;margin:22px 0 7px;color:#f5f9fc}
+.map-layer p{font-size:10px;line-height:1.6;color:#bfd0dc;min-height:33px;margin:0 0 14px}
+.map-layer-track{height:5px;border-radius:8px;background:#29475b;overflow:hidden;margin-bottom:8px}
+.map-layer-track i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#168f88,#65dfc4)}
+.map-layer-quarterly .map-layer-track i{background:linear-gradient(90deg,#3978d7,#75b5ef)}
+.map-layer-monthly .map-layer-track i{background:linear-gradient(90deg,#c08c48,#f0c77f)}
+.map-layer small{font-size:8px;color:#91aabd;font-weight:700;letter-spacing:.3px}
+.map-connector{display:grid;place-items:center;color:#70d7c4;font-size:21px}
+.map-connector span{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:#194354;border:1px solid #326a70}
+.institutional-map-foot{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #315064;margin-top:21px;padding-top:14px;color:#a9c0d0;font-size:9px}
+@media(max-width:850px){.institutional-map-grid{grid-template-columns:1fr;gap:8px}.map-layer{min-height:155px}.map-connector{height:22px;transform:rotate(90deg)}.map-layer h3{margin-top:14px}.institutional-map-head{flex-direction:column}.institutional-map-foot{flex-direction:column;gap:6px}}
