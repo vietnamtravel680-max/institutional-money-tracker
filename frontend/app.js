@@ -922,9 +922,73 @@
       coverageSummary+" Each fund is counted once per stock/ISIN. Possible split/bonus flags require a 50%+ quantity change while position value stays within ±25%; this is a review signal, not proof.";
   }
 
+  function portfolioRadarMetrics(x, valueScale) {
+    const up=Number(x.increased_funds||0),down=Number(x.reduced_funds||0);
+    const active=Number(x.active_funds||0),netValue=Number(x.net_value_inr||0);
+    const total=up+down;
+    const breadth=total?((up-down)/total):0;
+    const valueSignal=valueScale>0?Math.max(-1,Math.min(1,netValue/valueScale)):0;
+    const score=total?Math.round(Math.max(0,Math.min(100,50+35*breadth+15*valueSignal))):50;
+    const confidence=Math.max(0,Math.min(100,active));
+    const signal=score>=75?"Strong accumulation":score>=60?"Positive breadth":score<=25?"Broad reduction":score<=40?"Negative breadth":"Mixed / watch";
+    return {up,down,active,netValue,breadth,score,confidence,signal};
+  }
+  function renderMfAccumulationRadar(rows) {
+    const body=$("#mf-radar-body");if(!body)return;
+    const values=rows.map(x=>Math.abs(Number(x.net_value_inr||0))).filter(Number.isFinite).sort((a,b)=>a-b);
+    const valueScale=values.length?values[Math.floor((values.length-1)*.9)]:0;
+    const metrics=rows.map(x=>({...x,...portfolioRadarMetrics(x,valueScale)}));
+    const positive=metrics.filter(x=>x.up>x.down);
+    const high=metrics.filter(x=>x.score>=75&&x.up>x.down);
+    const valuePositive=metrics.filter(x=>x.netValue>0);
+    const set=(id,v)=>{const el=$("#"+id);if(el)el.textContent=String(v);};
+    set("mf-radar-positive",positive.length.toLocaleString("en-IN"));
+    set("mf-radar-high",high.length.toLocaleString("en-IN"));
+    set("mf-radar-value",valuePositive.length.toLocaleString("en-IN"));
+    set("mf-radar-coverage",state.portfolioChangeFundCount==null?"—":state.portfolioChangeFundCount+"/100");
+    set("mf-radar-asof",state.portfolioChangeMonth?"REPORT MONTH · "+dateLabel(state.portfolioChangeMonth):"No monthly report");
+    const query=($("#mf-radar-search")?.value||"").trim().toLowerCase();
+    const sort=$("#mf-radar-sort")?.value||"score";
+    const sorted=metrics.filter(x=>{
+      const sec=state.securityByIsin.get(x.isin);
+      const name=(sec?.security_name||sec?.issuer_name||x.security_name||"").toLowerCase();
+      const symbol=(sec?.nse_symbol||"").toLowerCase();
+      return !query||name.includes(query)||symbol.includes(query);
+    });
+    const sortValue=x=>sort==="breadth"?x.up-x.down:sort==="value"?x.netValue:sort==="funds"?x.active:sort==="quantity"?Math.abs(Number(x.net_quantity||0)):x.score;
+    sorted.sort((a,b)=>sortValue(b)-sortValue(a));
+    body.replaceChildren();
+    if(!sorted.length){emptyRow(body,7,"No stocks match this search in the selected monthly report.");drawGroupedBarChart("mf-radar-chart",[],[],{});return;}
+    sorted.slice(0,25).forEach(x=>{
+      const sec=state.securityByIsin.get(x.isin);
+      const name=(sec?.security_name||sec?.issuer_name||x.security_name||x.isin);
+      const first=cell(name+(sec?.nse_symbol?" · "+sec.nse_symbol:""));first.style.fontWeight="800";
+      const scoreCell=document.createElement("td");scoreCell.className="mf-score-cell";
+      const meter=document.createElement("div");meter.className="mf-score-meter";
+      const fill=document.createElement("span");fill.style.width=x.score+"%";
+      const label=document.createElement("b");label.textContent=x.score+"/100";
+      meter.append(fill,label);scoreCell.append(meter);
+      const signal=cell(x.signal);signal.className=x.score>=60?"positive":x.score<=40?"negative":"";
+      const value=x.netValue/1e7;
+      const tr=document.createElement("tr");
+      tr.append(first,scoreCell,signal,cell(x.up),cell(x.down),cell((value>0?"+":"")+fmt(value,1)),cell(x.active));
+      tr.className="stock-row";tr.dataset.isin=x.isin;
+      tr.title="Breadth score "+x.score+"/100 · "+x.up+" funds up, "+x.down+" funds down · "+x.active+" active comparable funds.";
+      body.append(tr);
+    });
+    const chart=metrics.filter(x=>x.up>x.down).sort((a,b)=>(b.up-b.down)-(a.up-a.down)).slice(0,8);
+    drawGroupedBarChart("mf-radar-chart",chart.map(x=>{
+      const sec=state.securityByIsin.get(x.isin);return sec?.nse_symbol||sec?.security_name||x.security_name||x.isin;
+    }),[
+      {name:"Funds increasing / entering",color:"#159b82",values:chart.map(x=>x.up)},
+      {name:"Funds reducing / exiting",color:"#d66b75",values:chart.map(x=>x.down)}
+    ],{height:300,valueFormat:v=>fmt(v,0)});
+  }
+
   function renderPortfolioChanges() {
     const body=$("#changes-body");if(!body)return;
     const rows=state.portfolioChangeRows||[];
+    renderMfAccumulationRadar(rows);
     const filter=$("#portfolio-change-filter")?.value||"ALL";
     const sort=$("#portfolio-change-sort")?.value||"value";
     const filtered=rows.filter(x=>{
