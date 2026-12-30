@@ -763,3 +763,34 @@ a:hover{color:#78e2cb}
  .topbar.menu-open nav a{color:#c5d7e8}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Terminal polish: controls, data panels, chart labels and secondary surfaces */
+.global-search-results{background:#0d1d2e!important;border:1px solid #2a455e!important;box-shadow:0 18px 40px rgba(0,0,0,.38)!important}
+.global-search-result{color:#dce9f5!important;border-color:#20384e!important}
+.global-search-result:hover,.global-search-result[aria-selected=true]{background:#173149!important}
+.global-search-result small,.global-search-result span{color:#91a9bf!important}
+.global-search-field kbd{background:#142a40!important;color:#a9bfd2!important;border-color:#2b465f!important}
+button,select{color-scheme:dark}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #55d9bc!important;outline-offset:3px}
+select,textarea,.screen-controls select,.table-actions select,.directory-controls select{background-color:#091727!important;color:#e7f0fa!important;border:1px solid #2a435b!important}
+.table-actions select option,.screen-controls select option{background:#0d1d2e;color:#e7f0fa}
+.range-control,.investor-tabs,.tab-switch,.chart-legend{color:#a9bfd2}
+.chart-legend span{color:#a9bfd2}
+.chart-card .chart-foot,.table-note,.table-topline p{color:#8fa6bc!important}
+.chart-card svg text,.flow-card svg text,.stock-compare-card svg text{fill:#91a8be}
+.chart-card svg .axis-line,.chart-card svg .grid-line{stroke:#294158}
+.table-card .empty-cell{background:#0c1b2b!important;color:#91a8be!important}
+.table-card .record-count{background:#132a40;color:#9fc3dc;border-color:#2a455e}
+.insight-strip .insight-note{color:#b5c8d9}
+.data-health-panel p,.data-health-panel small{color:#9bb0c4}
+.data-health-kpi strong{color:#edf5fc}
+.method-card,.explain-card,.coverage-card{background:linear-gradient(145deg,#102237,#0b1929)!important}
+.method-card p,.explain-card p,.coverage-card p{color:#9bb0c4!important}
+footer{border-color:#20364c!important;color:#8098ae!important}
+footer a{color:#74c9ed!important}
+.status i{box-shadow:0 0 0 3px rgba(66,214,178,.12)}
+@media(max-width:760px){
+ .global-search-results{max-width:calc(100vw - 28px)}
+ .table-actions select{max-width:100%}
+}
