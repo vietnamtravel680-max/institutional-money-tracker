@@ -1413,3 +1413,15 @@ body[data-page="portfolios"] .mf-radar-panel .mf-radar-tools{border:1px solid #d
 @media(max-width:900px){body[data-page="portfolios"] .opportunity-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid{grid-template-columns:1fr}}
 @media(max-width:760px){body[data-page="portfolios"] .hero{min-height:0;padding:25px 20px;border-radius:18px}body[data-page="portfolios"] .hero h1{font-size:43px;letter-spacing:-1.8px}body[data-page="portfolios"] .hero-side{min-width:0;max-width:none}body[data-page="portfolios"] .ownership-atlas-head,body[data-page="portfolios"] .opportunity-cockpit-head{flex-direction:column}body[data-page="portfolios"] .atlas-asof{white-space:normal}body[data-page="portfolios"] .ownership-atlas-legend b{margin-left:0}body[data-page="portfolios"] .opportunity-map-title{align-items:flex-start;flex-direction:column}}
 @media(max-width:430px){body[data-page="portfolios"] .hero h1{font-size:38px}body[data-page="portfolios"] .opportunity-kpis{grid-template-columns:1fr}body[data-page="portfolios"] .atlas-tile{min-width:100%}}
+
+
+/* Portfolio intelligence readability pass */
+body[data-page="portfolios"] .opportunity-cockpit-card .mini-method{color:#c1d3dd;font-size:11px;line-height:1.7}
+body[data-page="portfolios"] #portfolio-consensus-chart .axis-text{fill:#536d80;font-size:11px;font-weight:700}
+body[data-page="portfolios"] #portfolio-consensus-chart .gridline{stroke:#dce6ec}
+body[data-page="portfolios"] #portfolio-consensus-chart .chart-zero{stroke:#91a8b8}
+body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid .table-wrap{overflow-x:auto}
+body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table{width:100%;table-layout:auto}
+body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table tbody{display:table-row-group}
+body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table tr{display:table-row}
+body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table td{white-space:normal;vertical-align:middle}
