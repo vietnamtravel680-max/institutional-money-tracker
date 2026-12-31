@@ -842,10 +842,10 @@
     rows.slice(0,16).forEach(r=>appendRow(body,[
       dateLabel(r.report_period),
       fmt(Number(r.total_aum_crore||0),0),
-      fmt(Number(r.schemes_with_aum||0),0)
+      fmt(Number(r.funds_reported??r.schemes_with_aum??r.scheme_count??0),0)
     ]));
-    const latest=coverage[0]||{};
-    $("#aum-history-asof").textContent="Latest AMFI quarter: "+dateLabel(latest.report_period)+" · "+fmt(latest.scheme_count,0)+" schemes";
+    const latest=coverage[0]||rows[rows.length-1]||{};
+    $("#aum-history-asof").textContent="Latest AMFI quarter: "+dateLabel(latest.report_period)+" · "+fmt(latest.scheme_count??latest.funds_reported??latest.schemes_with_aum,0)+" funds";
   }
 
 
@@ -1586,6 +1586,7 @@
     const needFlows=isHome||isFlows;
     const needPortfolio=isHome||isPortfolios;
     const needAum=isAum;
+    const needAumHistory=isAum||isFunds;
     const needDataHealth=isMethodology;
     try{
       setStatus("", "Connecting");
@@ -1603,7 +1604,7 @@
         needPortfolio?getJson("fund_holding_changes?select=report_month&order=report_month.desc&limit=1"):Promise.resolve([]),
         needPortfolio?getAll("rpc/get_top100_holdings_periods"):Promise.resolve([]),
         needPortfolio?getAll("rpc/get_top100_changes_periods"):Promise.resolve([]),
-        needAum?getJson("rpc/get_current_top100_aum_trend"):Promise.resolve([]),
+        needAumHistory?getJson("rpc/get_current_top100_aum_trend"):Promise.resolve([]),
         needAum?getJson("rpc/get_current_top100_aum_by_amc"):Promise.resolve([]),
         (isHome||isAum)?getJson("rpc/get_latest_aum_coverage").catch(()=>[]):Promise.resolve([]),
         needAum?getAll("amfi_monthly_category_aum?select=report_month,row_type,section_name,group_name,scheme_count,folio_count,funds_mobilized_inr_cr,redemptions_inr_cr,net_flows_inr_cr,net_aum_inr_cr,monthly_aaum_inr_cr&order=report_month.asc,section_name.asc,group_name.asc").catch(()=>[]):Promise.resolve([]),
@@ -1622,7 +1623,7 @@
 
       if(needFunds){
         state.topFunds=funds;state.allTopFunds=funds;
-        if(isFunds){renderFunds(funds);renderFundDirectory();renderFundOverlapOptions();}
+        if(isFunds){renderFunds(funds);renderFundDirectory();renderFundOverlapOptions();await compareFundOverlap();}
       }
       if(isFunds){
         await loadRankingMovement();
@@ -1642,6 +1643,7 @@
       }
       if(needFlows)renderFlows(flows);
       if(needAum){renderAumIntelligence(aumTrend,aumAmc);renderMonthlyCategoryAum(monthlyAum);}
+      if(isFunds)renderAumHistory(aumTrend,[]);
 
       if(needPortfolio){
         state.portfolioHoldingsPeriods=holdingPeriods||[];
