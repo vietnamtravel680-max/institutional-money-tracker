@@ -44,6 +44,17 @@
       throw err;
     } finally { clearTimeout(timer); }
   }
+  async function postJson(path, body={}) {
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
+    try {
+      const res=await fetch(root+path,{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(body),signal:controller.signal});
+      if(!res.ok)throw new Error("Supabase "+res.status+" on "+path+": "+(await res.text()).slice(0,180));
+      const data=await res.json();return Array.isArray(data)?data:[];
+    } catch(err) {
+      if(err.name==="AbortError")throw new Error("Timed out after 45 seconds: "+path);
+      throw err;
+    } finally {clearTimeout(timer);}
+  }
   async function getAll(path) {
     const all=[];
     for(let start=0; ;start+=1000){
@@ -1218,7 +1229,7 @@
     const body=$("#mf-favourites-body");
     if(!body)return;
     try{
-      const rows=await getJson("rpc/get_top100_favourite_momentum");
+      const rows=await postJson("rpc/get_top100_favourite_momentum",{});
       const visible=(rows||[]).map(x=>({...x,
         positive:Number(x.positive_breadth_months||0),
         months:Number(x.report_months||0),
@@ -1292,7 +1303,7 @@
     const name=x=>{const sec=state.securityByIsin.get(x.isin);return sec?.nse_symbol||sec?.security_name||x.security_name||x.isin;};
     const stockLink=x=>{const td=cell(name(x));const sec=state.securityByIsin.get(x.isin);if(sec){const a=document.createElement("a");a.href="/stocks/?symbol="+encodeURIComponent(sec.nse_symbol||sec.isin);a.textContent=td.textContent;td.textContent="";td.append(a);}return td;};
     const top=[...holdings].sort((a,b)=>Number(b.fund_count||0)-Number(a.fund_count||0)||byValue(a,b));
-    show("portfolio-breadth-body",top,3,x=>appendRow(document.createElement("tbody"),[stockLink(x),fmt(x.fund_count,0),fmt(Number(x.market_value_inr||0)/1e7,1)]).firstElementChild);
+    show("portfolio-breadth-body",top,3,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.fund_count,0)),cell(fmt(Number(x.market_value_inr||0)/1e7,1)));return tr;});
     const crowded=top.filter(x=>Number(x.fund_count||0)>=10).slice(0,12);
     show("portfolio-crowding-body",crowded,4,x=>{const tr=document.createElement("tr");tr.append(stockLink(x),cell(fmt(x.fund_count,0)),cell(fmt(Number(x.market_value_inr||0)/1e7,1)),cell(Number(x.fund_count)>=25?"Very crowded":Number(x.fund_count)>=15?"Crowded":"Broadly held"));return tr;});
     const amcs=new Map();
@@ -1337,19 +1348,21 @@
   }
 
   function renderOpportunityCockpit(holdings,changes) {
-    const host=$("#opportunity-cockpit");
+    const host=$(".opportunity-cockpit-card");
     if(!host)return;
-    const rows=(changes||[]).filter(x=>x.isin).map(x=>{
+    const holdingByIsin=new Map((holdings||[]).map(h=>[h.isin,h]));
+    const rawRows=(changes||[]).filter(x=>x.isin).map(x=>{
       const up=Number(x.increased_funds||0)+Number(x.funds_added||0);
       const down=Number(x.reduced_funds||0)+Number(x.funds_exited||0);
       const active=up+down;
       const breadth=active?(up-down)/active:0;
       const value=Number(x.net_value_inr||0);
-      const holder=holdings.find(h=>h.isin===x.isin);
-      const fundCount=Number(holder?.fund_count||0);
-      const score=Math.round(Math.max(0,Math.min(100,50+35*breadth+15*Math.tanh(value/Math.max(1,Math.abs(value)*2)))));
-      return {...x,up,down,active,breadth,value,fundCount,score};
+      const holder=holdingByIsin.get(x.isin);
+      return {...x,up,down,active,breadth,value,fundCount:Number(holder?.fund_count||0)};
     }).filter(x=>x.active>0);
+    const valueMagnitudes=rawRows.map(x=>Math.abs(x.value)).filter(x=>x>0).sort((a,b)=>a-b);
+    const valueScale=valueMagnitudes.length?valueMagnitudes[Math.floor((valueMagnitudes.length-1)*.9)]:1;
+    const rows=rawRows.map(x=>({...x,score:Math.round(Math.max(0,Math.min(100,50+35*x.breadth+15*Math.tanh(x.value/valueScale))))}));
     const leaders=rows.filter(x=>x.breadth>0&&x.value>0).sort((a,b)=>b.score-a.score||b.value-a.value);
     const exits=rows.filter(x=>x.breadth<0).sort((a,b)=>a.score-b.score||a.breadth-b.breadth);
     const breadthPositive=rows.filter(x=>x.breadth>0).length;
