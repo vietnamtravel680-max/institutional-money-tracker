@@ -1425,3 +1425,68 @@ body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table{width
 body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table tbody{display:table-row-group}
 body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table tr{display:table-row}
 body[data-page="portfolios"] #portfolio-intelligence .portfolio-grid table td{white-space:normal;vertical-align:middle}
+
+
+/* Institutional Lens · Fund intelligence terminal */
+body[data-page="funds"] .hero{
+  position:relative;isolation:isolate;overflow:hidden;min-height:310px;margin:20px 0 18px;padding:clamp(30px,4vw,54px);
+  border:1px solid #1d5363;border-radius:22px;
+  background:radial-gradient(circle at 78% 20%,rgba(41,188,170,.22),transparent 27%),linear-gradient(118deg,#071726 0%,#0a2639 54%,#0d4a4d 100%);
+  box-shadow:0 22px 55px rgba(5,22,37,.18)
+}
+body[data-page="funds"] .hero:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.24;background-image:linear-gradient(rgba(132,190,205,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(132,190,205,.12) 1px,transparent 1px);background-size:38px 38px;mask-image:linear-gradient(90deg,#000,transparent 88%)}
+body[data-page="funds"] .hero-copy{max-width:720px}
+body[data-page="funds"] .hero .eyebrow{color:#8fe2df;font-size:10px;font-weight:800;letter-spacing:1.7px}
+body[data-page="funds"] .hero h1{color:#f5f9fc;font:800 clamp(38px,5vw,58px)/1.05 Manrope,sans-serif;letter-spacing:-2.4px}
+body[data-page="funds"] .hero h1 span{color:#6de0c8}
+body[data-page="funds"] .hero-sub{max-width:640px;color:#c8d8e3;font-size:14px;line-height:1.8}
+body[data-page="funds"] .hero-side{min-width:250px;background:rgba(5,20,34,.52);border:1px solid rgba(190,224,235,.2);backdrop-filter:blur(12px)}
+body[data-page="funds"] .hero-side-top,body[data-page="funds"] .hero-side-bottom{color:#bdd0dc}
+body[data-page="funds"] .hero-side-main strong{color:#f3fbff}
+body[data-page="funds"] .hero-side-main p{color:#b9cbd7}
+body[data-page="funds"] .hero-side-bottom b{color:#74e3cd}
+body[data-page="funds"] .hero .btn-primary{background:#36c2a5;color:#062c2c;box-shadow:0 8px 20px #36c2a533}
+body[data-page="funds"] .hero .btn-plain{color:#e2eef4;border:1px solid #52758b;background:rgba(255,255,255,.04)}
+body[data-page="funds"] .kpi-grid{gap:12px;margin:14px 0 30px}
+body[data-page="funds"] .kpi{position:relative;overflow:hidden;min-height:120px;padding:18px 19px;border:1px solid #d8e5eb;border-radius:15px;background:linear-gradient(145deg,#fff,#f2f8fa);box-shadow:0 9px 25px rgba(12,39,57,.055)}
+body[data-page="funds"] .kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(#4b9eb4,#29b99b)}
+body[data-page="funds"] .kpi-label{color:#5d7487;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}
+body[data-page="funds"] .kpi strong{color:#102e44;font:800 28px Manrope,sans-serif;letter-spacing:-.8px}
+body[data-page="funds"] .kpi small{color:#6c8293}
+body[data-page="funds"] #rankings .section-heading h2,body[data-page="funds"] #fund-lab .section-heading h2{color:#102d43}
+body[data-page="funds"] #rankings>.table-card,body[data-page="funds"] #rankings .ranking-history-card,body[data-page="funds"] #rankings .fund-overlap-panel{
+  overflow:hidden;border:1px solid #1c455b;border-radius:17px;background:linear-gradient(145deg,#0b2032,#102c40);box-shadow:0 14px 34px rgba(4,20,34,.13)
+}
+body[data-page="funds"] #rankings .table-topline h3,body[data-page="funds"] #rankings .card-heading h3{color:#f1f7fb;font:800 18px Manrope,sans-serif}
+body[data-page="funds"] #rankings .table-topline p,body[data-page="funds"] #rankings .card-heading p,body[data-page="funds"] #rankings .table-note{color:#a9bfcd}
+body[data-page="funds"] #rankings .table-search{border:1px solid #36586b;background:#071a2a;color:#eef6fa}
+body[data-page="funds"] #rankings table th{background:#15364b;color:#9eb9c9;border-color:#2a4b5e}
+body[data-page="funds"] #rankings table td{background:#0c2638;color:#dce8ef;border-color:#1e3d50}
+body[data-page="funds"] #rankings table tr:hover td{background:#123448}
+body[data-page="funds"] #rankings table a{color:#7be1d0}
+body[data-page="funds"] #rankings .ranking-movement-kpis>div{border:1px solid #2c5063;background:#0b2638}
+body[data-page="funds"] #rankings .ranking-movement-kpis span{color:#a7bfcd}
+body[data-page="funds"] #rankings .ranking-movement-kpis strong{color:#71dfca}
+body[data-page="funds"] #rankings .fund-overlap-controls{border-color:#2a4b5e;background:#0a1d2d}
+body[data-page="funds"] #rankings .fund-overlap-controls label{color:#b7cbd6}
+body[data-page="funds"] #rankings .fund-overlap-controls select{border-color:#3a5c70;background:#102c40;color:#f0f6f9}
+body[data-page="funds"] #fund-lab .stock-picker{border:1px solid #d5e4ea;border-radius:15px;background:linear-gradient(145deg,#fff,#f4f8fa);box-shadow:0 8px 24px rgba(13,43,62,.055)}
+body[data-page="funds"] #fund-lab .stock-title-row{border:1px solid #214b60;background:linear-gradient(110deg,#0b2032,#12384a);color:#eaf3f7}
+body[data-page="funds"] #fund-lab .stock-title-row h3{color:#f5f9fc}
+body[data-page="funds"] #fund-lab .stock-title-row p,body[data-page="funds"] #fund-lab .data-date{color:#b6cbd7}
+body[data-page="funds"] #fund-lab .ticker-chip{border-color:#326477;background:#123e4a;color:#86e5d3}
+body[data-page="funds"] #fund-lab .fund-kpis .stock-kpi{border:1px solid #d5e4e9;background:linear-gradient(145deg,#fff,#f1f8f8);box-shadow:0 8px 23px rgba(10,40,56,.05)}
+body[data-page="funds"] #fund-lab .fund-kpis .stock-kpi:before{background:#28aa99}
+body[data-page="funds"] #fund-lab .fund-kpis .stock-kpi span{color:#61798a}
+body[data-page="funds"] #fund-lab .fund-kpis .stock-kpi strong{color:#10354a;font:800 25px Manrope,sans-serif}
+body[data-page="funds"] #fund-lab .fund-kpis .stock-kpi small{color:#718798}
+body[data-page="funds"] #fund-lab .chart-card{border:1px solid #d7e4ea;background:linear-gradient(145deg,#fff,#f7fafb);box-shadow:0 10px 27px rgba(10,37,54,.06)}
+body[data-page="funds"] #fund-lab .chart-card .card-heading h3{color:#12344a}
+body[data-page="funds"] #fund-lab .chart-card .card-heading p,body[data-page="funds"] #fund-lab .chart-foot{color:#637b8c}
+body[data-page="funds"] #fund-lab .fund-exposure-grid .table-card{border:1px solid #d6e4ea;background:linear-gradient(145deg,#fff,#f4f8fa);box-shadow:0 9px 25px rgba(10,37,54,.055)}
+body[data-page="funds"] #fund-lab .fund-exposure-grid .table-topline h3{color:#12344a;font:800 16px Manrope,sans-serif}
+body[data-page="funds"] #fund-lab .fund-exposure-grid .table-topline p{color:#647c8d}
+body[data-page="funds"] #fund-lab .fund-exposure-grid table th{background:#eaf2f5;color:#587183;border-color:#dce7ec}
+body[data-page="funds"] #fund-lab .fund-exposure-grid table td{background:#fff;color:#29485c;border-color:#e5edf1}
+body[data-page="funds"] #fund-lab .section-footnote{color:#587286;background:#eef5f7;border-left-color:#2da995}
+@media(max-width:760px){body[data-page="funds"] .hero{min-height:0;padding:26px 20px;border-radius:18px}body[data-page="funds"] .hero h1{font-size:40px;letter-spacing:-1.6px}body[data-page="funds"] .hero-side{min-width:0;max-width:none}body[data-page="funds"] #rankings .table-topline{align-items:flex-start;flex-direction:column}}
